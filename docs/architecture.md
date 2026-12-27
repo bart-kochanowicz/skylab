@@ -267,9 +267,11 @@ is added to this table with a setting for a routed alternative.
 | Platform identity | repository name and description, start of `README.md`, `AGENTS.md`, `openspec/config.yaml`, platform docs, new roles | **Skylab** |
 | Gaming identity | logo and Plymouth theme, `moonlightos-*` and `moonlight-kiosk` commands and units, `/etc/moonlightos`, `MOONLIGHTOS_*`, package revision `1moonlightos<N>`, kiosk user, gaming docs and specs | stays **MoonlightOS** (or Moonlight) |
 | Compatibility | inventory group `moonlight_clients`, webhook URL and events, the webhook's `User-Agent`, HDMI input name on the TV, journal identifiers | stays: other systems or the private inventory depend on it |
-| Separate migration | host name, DNS name, address reservation, local checkout directory, files that `base` installs under a `moonlightos` name | each one is its own decision, independent of the others |
+| Separate migration | DNS name, address reservation, local checkout directory, files that `base` installs under a `moonlightos` name | each one is its own decision, independent of the others |
 
 - New platform-wide commands and units use the prefix `skylab-`.
+- The host name and the administrator's account belong to the platform and carry its name since 2026-12-27. Both
+  are set by hand; the account is in the private inventory.
 - The files `base` installs (`10-moonlightos.conf` for sshd, `90-moonlightos.conf` for journald) belong
   to the platform but keep their names: a rename needs a task that removes the old file and gives the
   operator nothing.

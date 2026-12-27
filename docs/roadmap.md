@@ -209,7 +209,7 @@ Blocked until the managed switch is installed and the homelab has created the ne
 | --- | --- |
 | Objective | Skylab is on its own network, with only the paths it needs |
 | Motivation | Agents run untrusted code next to family devices until then |
-| Scope | Configurable destination for the TV's magic packet (D5); inventory values; the new host name, if wanted, as a separate step; optional private HTTPS name for T3 Code; removing egress exceptions that the network now handles |
+| Scope | Configurable destination for the TV's magic packet (D5); inventory values; optional private HTTPS name for T3 Code; removing egress exceptions that the network now handles |
 | Non-goals | VLAN tags on the machine; anything on the switch, DNS or firewall |
 | Dependencies | S2. Hardware and homelab |
 | Homelab | Network, zone and switch port; reservation and DNS name; rules: Skylab to Sunshine (stream and Wake-on-LAN), Skylab to Home Assistant, Admin and VPN to Skylab over SSH, Skylab to the TV for the magic packet with a permanent ARP entry, and whatever S6 and S7 use; private DNS and a certificate if HTTPS is wanted |
