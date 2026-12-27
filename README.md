@@ -205,7 +205,7 @@ docs/
   implementation-plan.md      MoonlightOS: phases, acceptance criteria, idempotency check, [HW] register
   moonlight-qt-on-debian.md   why and how Moonlight is built, the MoonlightOS patches, upgrades
   first-test-m720q.md         step-by-step manual test on the M720q (phase 1, kept as a record)
-  troubleshooting.md          diagnostic checklist (kiosk, display, VA-API, audio, controller, VLANs, sleep)
+  troubleshooting.md          diagnostic checklist (kiosk, display, VA-API, audio, controller, VLANs, sleep, freezes)
   home-assistant.md           power events to a Home Assistant webhook: contract and example automation
   dual-boot-host.md           a gaming PC that dual-boots Windows and Bazzite: Sunshine on Bazzite, pairing both
   acceptance-test-report.md   template for recording measurements
@@ -230,7 +230,8 @@ ansible/
   inventory/group_vars/       shared settings (bitrate, session type, ALSA PCM, package checksum,
                               boot screen, power)
   roles/base/                 Debian 13 check, SSH (keys only, changes undo themselves), security
-                              updates, persistent journal, quiet console
+                              updates, persistent journal, quiet console, hardware watchdog
+                              (base_watchdog_sec: resets the machine after a hang)
   roles/agent_host/           account for AI agents, its network rules, limits and tools
   roles/t3code/               T3 Code, which runs the agents, as a service of that account
   roles/hardware/             i915 firmware, Mesa, iHD VA-API, tools, ALSA default → HDMI,

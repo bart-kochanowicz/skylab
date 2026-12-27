@@ -345,6 +345,15 @@ OpenSpec change `add-t3code`; how it works: [`t3code.md`](t3code.md).
 | AC-SKY-T3-UPDATE | An update keeps threads and settings, and the documented way back restores the data saved before it | [LOCAL] on a disposable machine; [HW] at the next release |
 | AC-SKY-T3-REBOOT | What happens to a running thread after a reboot is recorded, not assumed | [HW] |
 
+## Recovery from a hang  [LOCAL] + [HW]
+
+OpenSpec change `add-hardware-watchdog`, taken out of S2; what to do after one:
+[`troubleshooting.md`](troubleshooting.md#11-the-machine-froze-or-restarted-by-itself).
+
+| ID | Criterion | How to check |
+| --- | --- | --- |
+| AC-SKY-WATCHDOG | A forced kernel hang ends in a reset, and SSH answers within ten minutes without anyone touching the machine. The next login says that the run ended without a shutdown | [LOCAL] the setting and the message, `ansible/tests/render-platform.yml`, `ansible/tests/test-motd-last-run.py`; [HW] the hang |
+
 ## Separate extensions (not part of the MVP)
 
 | Extension | Notes |

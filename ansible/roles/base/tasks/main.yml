@@ -64,3 +64,6 @@
 
 - name: Configure security updates
   ansible.builtin.import_tasks: updates.yml
+
+- name: Configure the hardware watchdog
+  ansible.builtin.import_tasks: watchdog.yml

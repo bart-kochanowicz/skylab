@@ -13,6 +13,7 @@ base_packages:
   - ethtool
   - dbus
   - libpam-systemd # logind session for the kiosk (seat0, device ACLs)
+  - wtmpdb # `last`, which knows whether the previous run ended with a shutdown
 
 # Keep the journal across reboots so a failed kiosk start can be inspected over SSH.
 base_journald_storage: persistent
@@ -31,3 +32,7 @@ base_ssh_rollback_sec: 300
 
 # Install Debian's security updates every day. Never reboots; a login over SSH says when one is needed.
 base_security_updates: true
+
+# The hardware watchdog resets the machine when systemd has not reported for this many seconds: 30 to
+# 600, or 0 for off. The chip may count twice, so a reset can take twice as long.
+base_watchdog_sec: 120

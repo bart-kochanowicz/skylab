@@ -1,0 +1,46 @@
+---
+# systemd reads the drop-in at a daemon-reload: no reboot, and no service is restarted.
+- name: Create the systemd manager drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Set the hardware watchdog
+  ansible.builtin.template:
+    src: system-watchdog.conf.j2
+    dest: /etc/systemd/system.conf.d/90-skylab-watchdog.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Say at login when the last run ended without a shutdown
+  ansible.builtin.copy:
+    src: motd-last-run
+    dest: /etc/update-motd.d/97-skylab-last-run
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Apply the watchdog setting now
+  ansible.builtin.meta: flush_handlers
+
+# Without a device systemd ignores the setting silently, so ask the kernel.
+- name: Look for a hardware watchdog
+  ansible.builtin.stat:
+    path: /sys/class/watchdog/watchdog0/state
+  register: base_watchdog_device
+
+- name: Read the state of the hardware watchdog
+  ansible.builtin.command: cat /sys/class/watchdog/watchdog0/state
+  register: base_watchdog_state
+  changed_when: false
+  when: base_watchdog_device.stat.exists
+
+# A dry run did not apply anything, so there is nothing to check yet.
+- name: Check the hardware watchdog
+  ansible.builtin.import_tasks: watchdog-check.yml
+  when: not ansible_check_mode

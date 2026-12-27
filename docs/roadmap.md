@@ -61,11 +61,12 @@ before [HW] (AC-KIOSK-CONSOLE-WAKE or its always-on counterpart).
 | --- | --- |
 | Objective | The machine stays up around the clock while the console still feels like a console |
 | Motivation | Remote work needs a machine that is reachable without someone switching on a controller |
-| Scope | `power_mode` (default `console`), which replaces the stopgap `power_always_on`; idle state in the console supervisor; session start on "controller on"; session end from pad sleep, Home hold and a silent PC; `wake` and `sleep` events, the TV packet and sounds bound to the session; suspend refused; power button policy; hardware watchdog; a limit on how long the loading screen waits (it wakes the PC without end today, and a still logo is bad for an OLED) |
+| Scope | `power_mode` (default `console`), which replaces the stopgap `power_always_on`; idle state in the console supervisor; session start on "controller on"; session end from pad sleep, Home hold and a silent PC; `wake` and `sleep` events, the TV packet and sounds bound to the session; suspend refused; power button policy; a limit on how long the loading screen waits (it wakes the PC without end today, and a still logo is bad for an OLED) |
+| Moved out | The hardware watchdog has its own change, `add-hardware-watchdog`, after a freeze on 2026-12-26 (AC-SKY-WATCHDOG) |
 | Non-goals | Any agent software; new event names; detecting that the TV was switched off, apart from measuring whether the machine can see it |
 | Dependencies | S1. `trial-drm-renderer` decided and `start-kiosk-without-network` archived, because S2 edits the same spec and a machine that freezes should not be called always-on |
 | Homelab | None required: same webhook, same events. Later: wording in its runbook |
-| Risks | Regression in the console: the mode is off by default, both modes tested offline. The PC is woken again after its sleep: covered by AC-SKY-IDLE. The watchdog reboots a healthy machine: long timeout, watched for two weeks |
+| Risks | Regression in the console: the mode is off by default, both modes tested offline. The PC is woken again after its sleep: covered by AC-SKY-IDLE. |
 | Local validation | Render tests for both modes; helper tests with stubs for every transition, including "idle sends no packet" and "a boot sends no event" |
 | Rollback | `power_mode: console`, one playbook run |
 
@@ -79,7 +80,6 @@ Acceptance [HW], with `power_mode: always_on`:
 | AC-SKY-IDLE | One hour in idle: no Wake-on-LAN packet, no probe of the PC, no `wake` event, the PC and the TV stay off, Moonlight and Plymouth do not run |
 | AC-SKY-BOOT-QUIET | A reboot with nobody playing switches on neither the TV nor the PC |
 | AC-SKY-SSH-GUARD | With an SSH session open, a Home hold still ends the gaming session |
-| AC-SKY-WATCHDOG | A forced kernel hang ends in a reboot and SSH is back without anyone at the machine |
 | AC-SKY-POWER-LOSS | After the power is cut and restored the machine boots by itself |
 | AC-SKY-CONSOLE-MODE | With `power_mode: console` the AC-POWER-* and AC-KIOSK-CONSOLE-* checks still pass |
 
@@ -125,7 +125,7 @@ Workspace in the agent user's home:
 | Motivation | The main reason for the platform |
 | Scope | T3 Code through its own background service (D7); Claude Code, Codex and OpenCode at pinned versions; interactive sign-in documented step by step; access through an SSH port forward; update, recovery and removal steps; the flow from worktree to pull request with a human merge |
 | Non-goals | Access from phones; T3 Connect; public or private HTTPS; agents that deploy |
-| Dependencies | S3 (user, toolchain, limits). Not S2: the machine already stays on, but until S2 a hung kernel or a power cut needs somebody at home |
+| Dependencies | S3 (user, toolchain, limits). Not S2: the machine already stays on, but until S2 a power cut needs somebody at home |
 | Decided | Agents have a GitHub account of their own without write access, and open pull requests from forks. The owner stays the author of the commits (design of `add-t3code`, decisions 1 to 3) |
 | Homelab | None for the laptop: its SSH rule exists. A phone would need a new rule |
 | Risks | T3 Code's updater and Ansible fight over the version: Ansible installs once and never downgrades. Upstream changes the service: check its documentation again when proposing S4. Telemetry: off by default |
