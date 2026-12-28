@@ -5,11 +5,13 @@
 
 The helper runs under bash with its paths pointed into a temporary directory (the MOONLIGHTOS_*
 variables) and stub systemctl, pgrep, journalctl and loginctl first on PATH, which a test controls
-through flag files. The "pad" is a fake USB device directory. The suspend stub plugs the pad back
+through flag files. In always_on mode the "session" flag makes the session target active, and "session-queued"
+gives it a waiting start job; stopping the target removes both. The "pad" is a fake USB device directory. The suspend stub plugs the pad back
 in, so a run that suspends ends on its own ("Controller is back").
 """
 
 import os
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -31,7 +33,8 @@ class PadSleepTest(unittest.TestCase):
         os.makedirs(self.path("usb"))
         self.calls = self.path("calls")
         self.write("moonlightos.conf", "MOONLIGHTOS_USER=moonlight\n"
-                                       "MOONLIGHTOS_SERVICE=moonlight-kiosk.service\n")
+                                       "MOONLIGHTOS_SERVICE=moonlight-kiosk.service\n"
+                                       "MOONLIGHTOS_LOG_ID=moonlight-kiosk\n")
         self.write("power.conf", f"PAD_USB_VENDOR={VENDOR}\nPAD_USB_PRODUCT={PRODUCT}\n"
                                  "GRACE=2\nPOLL=1\n")
         flag = self.path
@@ -47,14 +50,24 @@ case "$1" in
                  [ -e '{flag("ssh-on-restart")}' ] && : > '{flag("ssh")}'
                  exit 0 ;;
     suspend) plug_in; exit 0 ;;
+    show) [ -e '{flag("session")}' ] && echo ActiveState=active || echo ActiveState=inactive
+          [ -e '{flag("session-queued")}' ] && echo Job=42 || echo Job=
+          exit 0 ;;
+    --no-block) [ "$2" = stop ] || exit 1
+                [ -e '{flag("stop-fails")}' ] && exit 1
+                rm -f '{flag("session")}' '{flag("session-queued")}'; exit 0 ;;
 esac
 exit 1""")
         self.stub("pgrep", f"""[ -e '{flag("moonlight")}' ] || exit 1
 echo 4242""")
-        self.stub("journalctl", f"""if [ -e '{flag("stream")}' ]; then
-    echo 'Global video stats'; echo 'Starting video stream'
-else
+        # The log of the kiosk, newest line first (-r), and only for its identifier. "log" replaces it.
+        self.stub("journalctl", f"""case "$*" in *' -r '*'-t moonlight-kiosk '*) ;; *) exit 1 ;; esac
+if [ -e '{flag("log")}' ]; then
+    cat '{flag("log")}'
+elif [ -e '{flag("stream")}' ]; then
     echo 'Starting video stream'; echo 'Global video stats'
+else
+    echo 'Global video stats'; echo 'Starting video stream'
 fi""")
         self.stub("loginctl", f"""case "$1" in
     list-sessions) [ -e '{flag("ssh")}' ] && echo '7 1000 admin -'; exit 0 ;;
@@ -108,7 +121,7 @@ exit 1""")
         if not os.path.exists(self.calls):
             return []
         with open(self.calls, encoding="ascii") as calls:
-            return calls.read().splitlines()
+            return [line for line in calls.read().splitlines() if not line.startswith("systemctl show")]
 
     # --- Home-button request ------------------------------------------------------------------
     def test_request_in_the_menu_suspends_at_once(self):
@@ -148,6 +161,7 @@ exit 1""")
         # The suspend's moonlightos-console-sleep.service ends the stream instead.
         self.write("moonlightos.conf", "MOONLIGHTOS_USER=moonlight\n"
                                        "MOONLIGHTOS_SERVICE=moonlight-kiosk.service\n"
+                                       "MOONLIGHTOS_LOG_ID=moonlight-kiosk\n"
                                        "MOONLIGHTOS_CONSOLE=1\n")
         self.flag("stream")
         self.request()
@@ -210,6 +224,25 @@ exit 1""")
         self.assertEqual(self.systemctl_calls(), [])
         self.assertIn("Not counting: a stream is running.", output)
 
+    def test_which_log_lines_mean_a_stream(self):
+        started = "moonlightos: start app: streaming 'Steam Big Picture' from 192.0.2.10"
+        for newest_first, streaming in (
+                (["SDL Info: x", "Starting video stream", started], True),
+                (["Starting video stream", "moonlightos: menu"], True),
+                # Killed in the middle of a stream (no stats), then started again.
+                (["SDL Info: x", "moonlightos: menu", "Starting video stream", started], False),
+                ([started, "Starting video stream"], False),
+                (["moonlightos: menu (quit from the controller)", "Starting video stream", started], False),
+                (["Global video stats", "Starting video stream", started], False),
+                ([], False)):
+            with self.subTest(log=newest_first):
+                self.write("log", "".join(line + "\n" for line in newest_first))
+                self.write("calls", "")
+                shutil.rmtree(self.path("usb", "1-1"), ignore_errors=True)
+                output, _, ended = self.run_helper(6)
+                self.assertEqual(ended, not streaming, output)
+                self.assertEqual("Not counting: a stream is running." in output, streaming, output)
+
     def test_pad_back_during_the_countdown(self):
         self.write("power.conf", f"PAD_USB_VENDOR={VENDOR}\nPAD_USB_PRODUCT={PRODUCT}\n"
                                  "GRACE=30\nPOLL=1\n")
@@ -232,6 +265,92 @@ exit 1""")
         self.assertIn("Controller is back; not suspending.", output)
         self.assertEqual(self.systemctl_calls(), [])
         self.assertLess(elapsed, 5)
+
+    # --- always_on: the gaming session ends, the client stays up --------------------------------
+    END_SESSION = "systemctl --no-block stop moonlightos-session.target"
+
+    def always_on(self, session="session", pad_sleep=1, grace=2):
+        self.write("moonlightos.conf", "MOONLIGHTOS_USER=moonlight\n"
+                                       "MOONLIGHTOS_SERVICE=moonlight-kiosk.service\n"
+                                       "MOONLIGHTOS_LOG_ID=moonlight-kiosk\n"
+                                       "MOONLIGHTOS_CONSOLE=1\n")
+        self.write("power.conf", f"POWER_MODE=always_on\nPAD_USB_VENDOR={VENDOR}\nPAD_USB_PRODUCT={PRODUCT}\n"
+                                 f"GRACE={grace}\nPOLL=1\nPAD_SLEEP={pad_sleep}\n")
+        if session:
+            self.flag(session)
+
+    def test_always_on_grace_period_ends_the_session_with_ssh_open(self):
+        self.always_on()
+        self.flag("ssh")
+        output, elapsed, ended = self.run_helper(10)
+        self.assertTrue(ended, output)
+        self.assertEqual(self.systemctl_calls(), [self.END_SESSION])
+        self.assertIn("Controller gone for 2 s; ending the gaming session.", output)
+        self.assertGreaterEqual(elapsed, 2)
+
+    def test_always_on_home_hold_during_a_stream_ends_the_session_at_once(self):
+        self.always_on(grace=900)
+        self.flag("stream")
+        self.flag("ssh")
+        self.request()
+        output, elapsed, ended = self.run_helper(10)
+        self.assertTrue(ended, output)
+        self.assertEqual(self.systemctl_calls(), [self.END_SESSION])
+        self.assertIn("Ending the gaming session on the Home-button request.", output)
+        self.assertLess(elapsed, 4)
+
+    def test_always_on_stream_without_a_request_goes_on(self):
+        self.always_on()
+        self.flag("stream")
+        output, _, ended = self.run_helper(5)
+        self.assertFalse(ended, output)
+        self.assertEqual(self.systemctl_calls(), [])
+        self.assertIn("Not counting: a stream is running.", output)
+
+    def test_always_on_pad_back_in_time(self):
+        self.always_on(grace=30)
+        os.makedirs(self.path("usb", "1-1"))
+        for name, value in (("idVendor", VENDOR), ("idProduct", PRODUCT)):
+            self.write(os.path.join("usb", "1-1", name), value + "\n")
+        output, _, ended = self.run_helper(5)
+        self.assertTrue(ended, output)
+        self.assertEqual(self.systemctl_calls(), [])
+        self.assertIn("Controller is back; not ending the gaming session.", output)
+
+    def test_always_on_without_a_session(self):
+        self.always_on(session=None)
+        self.request()
+        output, elapsed, ended = self.run_helper(5)
+        self.assertTrue(ended, output)
+        self.assertEqual(self.systemctl_calls(), [])
+        self.assertIn("No gaming session is active; nothing to end.", output)
+        self.assertLess(elapsed, 3)
+
+    def test_always_on_session_that_waits_for_its_start(self):
+        self.always_on(session="session-queued")
+        output, _, ended = self.run_helper(10)
+        self.assertTrue(ended, output)
+        self.assertEqual(self.systemctl_calls(), [self.END_SESSION])
+
+    def test_always_on_failed_end_is_tried_again(self):
+        self.always_on(grace=1)
+        self.flag("stop-fails")
+        output, _, ended = self.run_helper(6)
+        self.assertFalse(ended, output)
+        self.assertGreaterEqual(self.systemctl_calls().count(self.END_SESSION), 2, output)
+        self.assertIn("Ending the gaming session failed.", output)
+
+    def test_always_on_grace_period_switched_off(self):
+        self.always_on(pad_sleep=0)
+        output, _, ended = self.run_helper(5)
+        self.assertTrue(ended, output)
+        self.assertEqual(self.systemctl_calls(), [])
+        self.assertIn("power_pad_sleep_enabled is off", output)
+        # A Home hold still counts.
+        self.request()
+        output, _, ended = self.run_helper(5)
+        self.assertTrue(ended, output)
+        self.assertEqual(self.systemctl_calls(), [self.END_SESSION])
 
 
 if __name__ == "__main__":

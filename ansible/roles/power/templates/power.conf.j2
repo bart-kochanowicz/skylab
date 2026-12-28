@@ -1,5 +1,10 @@
-# Managed by Ansible (MoonlightOS). Read by /usr/local/libexec/moonlightos/pad-sleep.
+# Managed by Ansible (MoonlightOS). Read by pad-sleep, host-sleep, moonlightos-maintenance, moonlightos-pair
+# and moonlightos-diag.
+# console: the client suspends when nobody plays; always_on: the gaming session ends, the client stays up.
+POWER_MODE={{ power_mode }}
 PAD_USB_VENDOR={{ power_pad_usb_vendor | lower }}
 PAD_USB_PRODUCT={{ power_pad_usb_product | lower }}
 GRACE={{ power_pad_sleep_grace_sec }}
 POLL={{ power_pad_sleep_poll_sec }}
+# 0: the controller going off ends nothing without a Home hold (power_pad_sleep_enabled).
+PAD_SLEEP={{ 1 if power_pad_sleep_enabled | bool else 0 }}

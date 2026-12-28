@@ -16,7 +16,7 @@
 # After the daemon reload above.
 - name: Re-enable the console units
   ansible.builtin.command: "systemctl reenable {{ kiosk_console_units | join(' ') }}" # noqa: command-instead-of-module
-  when: kiosk_start_enabled | bool
+  when: kiosk_console_units | length > 0
   changed_when: true
 
 - name: Create the kiosk's runtime directory now
@@ -24,9 +24,24 @@
   changed_when: true
 
 # In console mode the supervisor is restarted instead: it goes back to the loading screen, stops the
-# kiosk, and starts the stream (or the menu) again with the new settings.
+# kiosk, and starts the stream (or the menu) again with the new settings. In always_on mode only during a
+# gaming session; a console that runs without one is stopped at the end of the role.
 - name: Restart kiosk
   ansible.builtin.systemd_service:
     name: "{{ kiosk_console_service if kiosk_start_enabled | bool else kiosk_service_name }}"
     state: restarted
-  when: not (kiosk_maintenance_flag.stat.exists | default(false))
+  when:
+    - not (kiosk_maintenance_flag.stat.exists | default(false))
+    - not (kiosk_always_on | bool)
+
+- name: Restart the console of a gaming session
+  listen: Restart kiosk
+  ansible.builtin.shell: |
+    set -eu
+    if systemctl is-active --quiet moonlightos-session.target; then
+      systemctl try-restart {{ kiosk_console_service }}
+    fi
+  changed_when: true
+  when:
+    - not (kiosk_maintenance_flag.stat.exists | default(false))
+    - kiosk_always_on | bool

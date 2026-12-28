@@ -1,5 +1,10 @@
 #!/bin/bash
-# Suspend the client once the controller has been switched off for a while. Managed by Ansible.
+# Nobody plays any more once the controller has been switched off for a while. Managed by Ansible.
+#
+# What follows depends on POWER_MODE in power.conf. "console": the client suspends, as described below.
+# "always_on": the gaming session (moonlightos-session.target) ends and the client stays up. There, an SSH
+# session blocks nothing, the helper ends with the session, and it does nothing when none is active.
+# With PAD_SLEEP=0 only a Home-button request counts.
 #
 # Run as moonlightos-pad-sleep.service, which udev restarts every time the controller's receiver
 # reports the pad gone. The client suspends after GRACE seconds in a row in which the pad is gone,
@@ -30,6 +35,13 @@ USB_DEVICES="${MOONLIGHTOS_USB_DEVICES:-/sys/bus/usb/devices}"
 MAINTENANCE_FILE="${MOONLIGHTOS_MAINTENANCE_FILE:-/etc/moonlightos/maintenance}"
 END_STREAM_WAIT="${MOONLIGHTOS_END_STREAM_WAIT:-20}"
 REQUEST_MAX_AGE=15
+SESSION=moonlightos-session.target
+always_on=false
+consequence=suspending
+if [[ ${POWER_MODE:-console} == always_on ]]; then
+    always_on=true
+    consequence="ending the gaming session"
+fi
 
 # Read and delete pad-guide's request. Prints the grace period for this countdown: 0 for a fresh
 # request, GRACE otherwise.
@@ -45,7 +57,7 @@ take_request() {
     if [[ -n $requested_at ]]; then
         age=$((now - requested_at))
         if ((age >= 0 && age <= REQUEST_MAX_AGE)); then
-            echo "Home was held ${age} s before the controller went off: suspending as soon as nothing blocks it." >&2
+            echo "Home was held ${age} s before the controller went off: ${consequence} as soon as nothing blocks it." >&2
             echo 0
             return
         fi
@@ -67,14 +79,15 @@ pad_present() {
     return 1
 }
 
-# Moonlight logs "Starting video stream" when a stream starts and a "Global video stats" block
-# when it ends; the last of the two from the running process tells whether a stream is on.
+# Moonlight logs "Starting video stream" when a stream starts and a "Global video stats" block when it ends,
+# and kiosk-session logs a line before each start of Moonlight, so a Moonlight that was killed in the middle
+# of a stream does not count. The newest of these lines tells whether a stream is on. Not by the process ID:
+# the start app's output goes through tee, and the journal records tee's.
 stream_running() {
-    local pid last
-    pid="$(pgrep -u "$MOONLIGHTOS_USER" -x moonlight-qt | head -n 1 || true)"
-    [[ -n $pid ]] || return 1
-    last="$(journalctl -b "_PID=${pid}" -o cat --no-pager 2>/dev/null \
-        | grep -E 'Starting video stream|Global video stats' | tail -n 1 || true)"
+    local last
+    pgrep -u "$MOONLIGHTOS_USER" -x moonlight-qt >/dev/null || return 1
+    last="$(journalctl -b -r -t "$MOONLIGHTOS_LOG_ID" -o cat --no-pager 2>/dev/null \
+        | grep -m 1 -E 'Starting video stream|Global video stats|^moonlightos: (menu|start app: streaming)' || true)"
     [[ $last == *"Starting video stream"* ]]
 }
 
@@ -90,14 +103,36 @@ remote_session() {
     return 1
 }
 
-# Why the client must not suspend now, or nothing. With "request", a stream does not count: the
+# A session that waits for its start counts as active: the controller may go off again right after it
+# came on.
+session_active() {
+    local state
+    state="$(systemctl show -p ActiveState,Job "$SESSION" 2>/dev/null || true)"
+    [[ $state == *ActiveState=active* || $state =~ Job=[0-9] ]]
+}
+
+# Nobody plays any more: suspend, or end the session and this helper with it.
+nobody_plays() {
+    if $always_on; then
+        # --no-block: ending a session takes a few seconds, and nothing here waits for it.
+        if systemctl --no-block stop "$SESSION"; then
+            exit 0
+        fi
+        echo "Ending the gaming session failed."
+        return
+    fi
+    systemctl suspend || echo "Suspend failed (exit $?)."
+    echo "Resumed; counting again (${GRACE} s) while the controller stays off."
+}
+
+# Why nobody_plays must not follow now, or nothing. With "request", a stream does not count: the
 # Home-button request ends it.
 blocker() {
     if [[ -e $MAINTENANCE_FILE ]]; then
         echo "maintenance mode is on"
     elif [[ ${1:-} != request ]] && stream_running; then
         echo "a stream is running"
-    elif remote_session; then
+    elif ! $always_on && remote_session; then
         echo "someone is logged in over SSH"
     fi
 }
@@ -121,14 +156,21 @@ wait_sec="$(take_request)"
 request=false
 if ((wait_sec == 0)); then
     request=true
+elif [[ ${PAD_SLEEP:-1} != 1 ]]; then
+    echo "The controller is gone without a Home hold; nothing follows (power_pad_sleep_enabled is off)."
+    exit 0
 fi
-echo "Controller ${PAD_USB_VENDOR}:${PAD_USB_PRODUCT} is gone; suspending after ${wait_sec} s without it."
+echo "Controller ${PAD_USB_VENDOR}:${PAD_USB_PRODUCT} is gone; ${consequence} after ${wait_sec} s without it."
 idle=0
 reported=""
 stream_ended=false
 while true; do
     if pad_present; then
-        echo "Controller is back; not suspending."
+        echo "Controller is back; not ${consequence}."
+        exit 0
+    fi
+    if $always_on && ! session_active; then
+        echo "No gaming session is active; nothing to end."
         exit 0
     fi
     if $request; then
@@ -144,13 +186,14 @@ while true; do
         idle=0
     else
         if [[ -n $reported ]]; then
-            echo "Nothing blocks a suspend any more; counting again."
+            echo "Nothing blocks it any more; counting again."
             reported=""
         fi
         if (( idle >= wait_sec )); then
             suspend=true
-            # Console mode: moonlightos-console-sleep.service ends the stream and shows the loading
-            # screen as part of the suspend, so nothing is restarted here.
+            # With a start app, moonlightos-console-sleep.service ends the stream and shows the loading
+            # screen as part of the suspend, and the end of a session stops everything: nothing is
+            # restarted here.
             if $request && [[ ${MOONLIGHTOS_CONSOLE:-0} != 1 ]] && stream_running; then
                 if ! $stream_ended && end_stream; then
                     # Ending the stream takes a few seconds: check the pad and the guards again
@@ -163,12 +206,11 @@ while true; do
             fi
             if $suspend; then
                 if $request; then
-                    echo "Suspending on the Home-button request."
+                    echo "${consequence^} on the Home-button request."
                 else
-                    echo "Controller gone for ${wait_sec} s; suspending."
+                    echo "Controller gone for ${wait_sec} s; ${consequence}."
                 fi
-                systemctl suspend || echo "Suspend failed (exit $?)."
-                echo "Resumed; counting again (${GRACE} s) while the controller stays off."
+                nobody_plays
             fi
             request=false
             stream_ended=false

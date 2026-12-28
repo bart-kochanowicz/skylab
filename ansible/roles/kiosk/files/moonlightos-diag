@@ -32,6 +32,18 @@ run cat /etc/debian_version
 run cat /proc/cmdline
 run systemctl --no-pager is-system-running
 
+section "Mode and gaming session"
+# shellcheck source=/dev/null
+[[ -r /etc/moonlightos/power.conf ]] && source /etc/moonlightos/power.conf
+echo "power_mode: ${POWER_MODE:-unknown}"
+if [[ ${POWER_MODE:-} == always_on ]]; then
+    echo "gaming session: $(systemctl is-active moonlightos-session.target 2>/dev/null)"
+    run systemctl --no-pager --lines=0 list-dependencies moonlightos-session.target
+    echo "--- decisions of this boot, last 20 lines"
+    journalctl -b -t moonlightos-console -t moonlightos-pad-guide -t moonlightos-pad-sleep \
+        -t moonlightos-host-sleep -t moonlightos-power-events --no-pager -o short 2>/dev/null | tail -n 20
+fi
+
 section "Kiosk service"
 if [[ -e /etc/moonlightos/maintenance ]]; then echo "maintenance flag: present"; else echo "maintenance flag: absent"; fi
 run systemctl --no-pager --lines=0 status "$MOONLIGHTOS_SERVICE"

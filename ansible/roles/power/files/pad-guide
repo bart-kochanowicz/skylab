@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""Watch the controller's Home button and ask pad-sleep for an immediate suspend. Managed by Ansible.
+"""Watch the controller's Home button: a hold ends playing, a short press starts it. Managed by Ansible.
 
-    pad-guide /dev/input/eventN [--hold SECONDS] [--request PATH]
+    pad-guide /dev/input/eventN [--hold SECONDS] [--request PATH] [--no-request] [--session UNIT]
 
 Run as moonlightos-pad-guide@eventN.service, which udev starts when the controller's input device
 appears and which stops when it goes away. When Home (BTN_MODE) has been held for --hold seconds,
 the current time is written to --request. The GameSir pad switches itself off a moment later; the
 pad-sleep helper started by that "controller gone" event finds a fresh request and suspends right
-away instead of after its grace period, still subject to its guards. This helper never suspends.
+away (always_on mode: ends the gaming session) instead of after its grace period, still subject to its
+guards. This helper never suspends or ends anything itself. --no-request turns the hold off
+(power_guide_sleep_enabled: false).
+
+With --session (always_on mode), a press shorter than --hold starts that unit when the button is let go.
+During a session that changes nothing: systemd leaves a unit alone that is already active. The press itself
+reaches Moonlight and the PC as always.
 
 Standard library only: the device is read as raw struct input_event records.
 """
@@ -17,6 +23,7 @@ import errno
 import os
 import select
 import struct
+import subprocess
 import sys
 import time
 
@@ -40,7 +47,20 @@ def write_request(path):
     os.replace(tmp, path)
 
 
-def watch(fd, hold, request):
+def start_session(unit, systemctl):
+    """--no-block: a start waits for the end of the last session, and the button must stay watched."""
+    try:
+        result = subprocess.run([systemctl, "--no-block", "start", unit], capture_output=True, text=True,
+                                timeout=10, check=False)
+        error = result.stderr.strip() if result.returncode else ""
+    except (OSError, subprocess.SubprocessError) as err:
+        error = str(err)
+    log(f"Home pressed: starting {unit} failed: {error}" if error else
+        "Home pressed: asking for a gaming session (nothing changes if one is active).")
+
+
+def watch(fd, hold, request, session, systemctl):
+    """request and session may be empty: then a hold or a short press does nothing."""
     pressed_at = None  # time.monotonic() of the current press, or None
     requested = False  # a request was already written for the current press
     pending = b""
@@ -48,9 +68,10 @@ def watch(fd, hold, request):
     def maybe_request(now):
         nonlocal requested
         if pressed_at is not None and not requested and now - pressed_at >= hold:
-            write_request(request)
-            requested = True
-            log(f"Home held for {hold:g} s: asking for a suspend as soon as the controller is off.")
+            requested = True  # also without a request file: this press is a hold, not a short one
+            if request:
+                write_request(request)
+                log(f"Home held for {hold:g} s: nobody plays any more once the controller is off.")
 
     while True:
         timeout = None
@@ -81,6 +102,8 @@ def watch(fd, hold, request):
                 pressed_at, requested = now, False
             elif value == 0:
                 maybe_request(now)
+                if session and pressed_at is not None and not requested:
+                    start_session(session, systemctl)
                 pressed_at = None
         maybe_request(now)
 
@@ -90,15 +113,22 @@ def main():
     parser.add_argument("device", help="input event device of the controller, e.g. /dev/input/event5")
     parser.add_argument("--hold", type=float, default=3.0, help="seconds Home must be held (default 3)")
     parser.add_argument("--request", default=DEFAULT_REQUEST, help=f"request file (default {DEFAULT_REQUEST})")
+    parser.add_argument("--no-request", dest="request", action="store_const", const="",
+                        help="a hold asks for nothing")
+    parser.add_argument("--session", default="", metavar="UNIT", help="unit that a short press starts")
+    # Only for ansible/tests/test-pad-guide.py.
+    parser.add_argument("--systemctl", default="systemctl", help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
         fd = os.open(args.device, os.O_RDONLY)
     except FileNotFoundError:
         log(f"{args.device} does not exist; the controller is already gone.")
         return 0
-    log(f"Watching Home on {args.device}; holding it {args.hold:g} s asks for a suspend once the pad is off.")
+    log(f"Watching Home on {args.device}: "
+        + (f"a hold of {args.hold:g} s ends playing once the pad is off" if args.request else "a hold does nothing")
+        + (", a shorter press starts a gaming session." if args.session else "."))
     try:
-        return watch(fd, args.hold, args.request)
+        return watch(fd, args.hold, args.request, args.session, args.systemctl)
     finally:
         os.close(fd)
 

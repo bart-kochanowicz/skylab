@@ -7,6 +7,17 @@
 #   ansible-playbook site.yml                  # full run
 #   ansible-playbook site.yml --tags kiosk     # one role
 #   ansible-playbook site.yml --check --diff   # dry run (see docs/implementation-plan.md, idempotency)
+# Before any role changes a host.
+- name: Check the mode of the MoonlightOS clients
+  hosts: moonlight_clients
+  gather_facts: false
+  tags: [always]
+  tasks:
+    - name: Validate power_mode and what it needs
+      ansible.builtin.import_role:
+        name: power
+        tasks_from: validate-mode.yml
+
 - name: Configure the base system
   hosts: moonlight_clients:agent_hosts
   become: true

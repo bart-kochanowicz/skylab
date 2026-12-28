@@ -89,7 +89,7 @@ SHALL be off or black. A local login SHALL stay possible on another virtual term
 
 ### Requirement: Boots and playbook runs start no session
 In `always_on` mode a boot with the controller off, a playbook run, leaving maintenance mode and the end of
-pairing SHALL NOT start a session. A playbook run that changes the console's settings during a session MAY
+pairing SHALL NOT start a session, and none SHALL start while pairing runs. A playbook run that changes the console's settings during a session MAY
 restart the console, but SHALL NOT send events. [LOCAL] for the role, [HW] for the behaviour (AC-SKY-BOOT-QUIET)
 
 #### Scenario: Reboot at night

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Suspend the client when the Sunshine host goes away during a stream. Managed by Ansible.
+"""Nobody plays any more when the Sunshine host goes away during a stream. Managed by Ansible.
 
     host-sleep [--wait-sec N]
 
@@ -12,6 +12,10 @@ it restarts the kiosk to the Moonlight menu, which clears Moonlight's error dial
 (in console mode, MOONLIGHTOS_CONSOLE=1, the suspend's moonlightos-console-sleep.service stops the
 kiosk and shows the loading screen instead).
 The suspend is the usual one: the sleep sound plays and the sleep event goes out.
+
+With POWER_MODE=always_on in /etc/moonlightos/power.conf the client stays up: the helper ends the gaming
+session (moonlightos-session.target) instead of suspending, whether or not someone is logged in over SSH,
+and then ends itself, because it belongs to that session.
 
 A host that refuses the connection is up (Sunshine itself is down) and counts as an answer.
 It does not suspend if the host answers once during the wait, if a new stream starts, if
@@ -37,6 +41,7 @@ import time
 SUNSHINE_HTTP_PORT = 47989
 CONNECT_TIMEOUT_SEC = 1
 PROBE_INTERVAL_SEC = 2
+SESSION_TARGET = "moonlightos-session.target"
 TERMINATED_RE = re.compile(r"Connection terminated: (-?[0-9]+)")
 STREAM_START = "Starting video stream"
 
@@ -53,7 +58,7 @@ def run(argv, timeout=30):
 
 
 def read_conf(path):
-    """KEY=VALUE lines of moonlightos.conf (written by Ansible, no quoting)."""
+    """KEY=VALUE lines of a file written by Ansible (moonlightos.conf, power.conf; no quoting)."""
     values = {}
     with open(path, encoding="utf-8") as conf:
         for line in conf:
@@ -111,15 +116,31 @@ def remote_session(args):
     return False
 
 
-def blocked(args):
+def is_always_on(args):
+    """Read each time it matters: the playbook may have changed the mode since the watcher started."""
+    try:
+        return read_conf(args.power_conf).get("POWER_MODE") == "always_on"
+    except OSError:
+        return False
+
+
+def blocked(args, always_on):
     if os.path.exists(args.maintenance_file):
         return "maintenance mode is on"
-    if remote_session(args):
+    if not always_on and remote_session(args):
         return "someone is logged in over SSH"
     return None
 
 
 # --- Main loop ------------------------------------------------------------------------------------
+def end_session(args):
+    """True once systemd has taken the request. --no-block: this helper is part of the session."""
+    result = run([args.systemctl, "--no-block", "stop", SESSION_TARGET])
+    if result.returncode != 0:
+        log(f"Ending the gaming session failed: {result.stderr.strip()}")
+    return result.returncode == 0
+
+
 def suspend(args, kiosk_unit, console):
     # Console mode: moonlightos-console-sleep.service stops the kiosk and shows the loading screen
     # as part of the suspend.
@@ -150,7 +171,7 @@ def main(argv):
         daemon=True)
     reader.start()
     log(f"Watching streams from {host}: a lost stream and {args.wait_sec:g} s without an answer "
-        "suspend the client.")
+        + ("end the gaming session." if is_always_on(args) else "suspend the client."))
 
     lost_at = None  # monotonic time of the lost connection while waiting, else None
     next_probe = 0.0
@@ -194,9 +215,11 @@ def main(argv):
             next_probe = now + args.probe_interval
         if now - lost_at >= args.wait_sec:
             lost_at = None
-            reason = blocked(args)
+            always_on = is_always_on(args)
+            reason = blocked(args, always_on)
             if reason:
-                log(f"{host} did not answer for {args.wait_sec:g} s, but not suspending: {reason}.")
+                log(f"{host} did not answer for {args.wait_sec:g} s, but not "
+                    f"{'ending the gaming session' if always_on else 'suspending'}: {reason}.")
                 continue
             # The last probe and the guards take a few seconds: a stream started meanwhile is only in
             # the queue yet, and restarting the kiosk would cut it off.
@@ -211,16 +234,22 @@ def main(argv):
                     pending.popleft()
                 pending.popleft()
                 continue
+            if always_on:
+                log(f"{host} did not answer for {args.wait_sec:g} s; ending the gaming session.")
+                if end_session(args):
+                    return 0
+                continue
             log(f"{host} did not answer for {args.wait_sec:g} s; showing the menu and suspending.")
             suspend(args, kiosk_unit, console)
 
 
 def parse_args(argv):
-    parser = argparse.ArgumentParser(description="Suspend the client when the host goes away during a stream.")
+    parser = argparse.ArgumentParser(description="Nobody plays any more when the host goes away during a stream.")
     parser.add_argument("--wait-sec", type=float, default=30.0,
                         help="how long the host must stay silent after a lost stream")
     testing = parser.add_argument_group("testing")
     testing.add_argument("--conf", default="/etc/moonlightos/moonlightos.conf", help=argparse.SUPPRESS)
+    testing.add_argument("--power-conf", default="/etc/moonlightos/power.conf", help=argparse.SUPPRESS)
     testing.add_argument("--maintenance-file", default="/etc/moonlightos/maintenance", help=argparse.SUPPRESS)
     testing.add_argument("--port", type=int, default=SUNSHINE_HTTP_PORT, help=argparse.SUPPRESS)
     testing.add_argument("--probe-interval", type=float, default=PROBE_INTERVAL_SEC, help=argparse.SUPPRESS)

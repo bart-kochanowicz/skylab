@@ -106,6 +106,44 @@
         power_events_on_wake: false
         power_events_expect_start: []
         power_events_expect_sleep: true
+      # always_on: render-session.yml checks what differs from the cases above.
+      - name: always-on
+        power_mode: always_on
+        kiosk_session: kms
+        kiosk_prefer_drm_renderer: true
+        kiosk_eglfs_output_name: ""
+        power_pad_usb_vendor: "3537"
+        power_pad_usb_product: "1040"
+        power_udev_product: 3537/1040/*
+        power_sound_on_boot: false
+        power_events_url: https://ha.example.com/api/webhook/render-test-id
+        power_events_tv_mac: "02:00:00:00:00:01"
+        power_events_expect_start: [tv, wake]
+        power_events_expect_sleep: true
+        kiosk_start_host: 192.0.2.10
+        kiosk_start_host_mac: "02:00:00:00:00:00"
+        kiosk_sunshine_host: 192.0.2.10
+      - name: always-on-switched-off
+        power_mode: always_on
+        kiosk_session: kms
+        kiosk_prefer_drm_renderer: true
+        kiosk_eglfs_output_name: ""
+        power_pad_usb_vendor: "045E"
+        power_pad_usb_product: "028E"
+        power_udev_product: 45e/28e/*
+        # Everything that can be off; the pad's USB ID in upper case.
+        power_pad_sleep_enabled: false
+        power_guide_sleep_enabled: false
+        power_host_sleep_enabled: false
+        power_sound_on_boot: false
+        power_sound_on_wake: false
+        power_sound_on_poweroff: false
+        kiosk_start_host: 192.0.2.10
+        kiosk_start_on_boot: false
+        kiosk_start_on_wake: false
+        kiosk_start_host_limit_sec: 0
+        kiosk_idle_output_off: false
+        kiosk_sunshine_host: 192.0.2.10
     # Values the kiosk role must refuse (restore: the role default).
     kiosk_bad_settings:
       - { var: kiosk_start_host, value: "192.0.2.10 extra", restore: "" }
@@ -117,11 +155,18 @@
       - { var: kiosk_start_app, value: "$(reboot)", restore: "" }
       - { var: kiosk_start_host_wait_sec, value: 9, restore: 90 }
       - { var: kiosk_start_on_wake, value: "yes", restore: true }
+      - { var: kiosk_start_host_limit_sec, value: "10m", restore: 600 }
+      - { var: kiosk_start_host_limit_sec, value: 30, restore: 600 }
+      - { var: kiosk_idle_output_off, value: "off", restore: true }
     # Values the boot role must refuse while the menu is hidden.
     boot_bad_timeouts: [0, 11, "2s", -1]
     # Values the power role must refuse (restore: the role default).
     power_bad_settings:
-      - { var: power_always_on, value: "yes", restore: false }
+      - { var: power_mode, value: "yes", restore: console }
+      - { var: power_mode, value: always-on, restore: console }
+      # Without a start host (the role default) there is nothing a session could stream.
+      - { var: power_mode, value: always_on, restore: console }
+      - { var: power_pad_sleep_enabled, value: "yes", restore: true }
       - { var: power_events_url, value: "ha.example.com/api/webhook/x", restore: "" }
       - { var: power_events_url, value: "ftp://ha.example.com/x", restore: "" }
       - { var: power_events_url, value: "https://ha.example.com/a b", restore: "" }
@@ -145,37 +190,6 @@
     - name: Load the power role's derived vars
       ansible.builtin.include_vars:
         file: "{{ playbook_dir }}/../roles/power/vars/main.yml"
-
-    # set_fact, because task vars do not override include_vars. Ends with the role defaults.
-    - name: Turn always on set
-      ansible.builtin.set_fact:
-        power_always_on: true
-        kiosk_sunshine_host: 192.0.2.10
-
-    - name: Check the three sleep triggers with always on set
-      ansible.builtin.assert:
-        that:
-          - not (power_pad_sleep_wanted | bool)
-          - not (power_guide_sleep_wanted | bool)
-          - not (power_host_sleep_wanted | bool)
-        quiet: true
-
-    - name: Turn always on unset
-      ansible.builtin.set_fact:
-        power_always_on: false
-        kiosk_sunshine_host: 192.0.2.10
-
-    - name: Check the three sleep triggers with always on unset
-      ansible.builtin.assert:
-        that:
-          - (power_pad_sleep_wanted | bool)
-          - (power_guide_sleep_wanted | bool)
-          - (power_host_sleep_wanted | bool)
-        quiet: true
-
-    - name: Restore the Sunshine host
-      ansible.builtin.set_fact:
-        kiosk_sunshine_host: ""
 
     # Cases set power_sound_mixer with set_fact, which outlives the case; keep the role default.
     - name: Remember the default mixer list
@@ -240,6 +254,27 @@
       loop: "{{ power_bad_settings }}"
       loop_control:
         loop_var: power_bad
+
+    - name: Refuse the former setting
+      block:
+        - name: Set power_always_on
+          ansible.builtin.set_fact:
+            power_always_on: true
+
+        - name: Run the check of the mode (former setting)
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/../roles/power/tasks/validate-mode.yml"
+
+        - name: Fail, the former setting was accepted
+          ansible.builtin.fail:
+            msg: power_always_on was accepted
+          register: power_former_accepted
+      rescue:
+        - name: Check that the message names the new setting
+          ansible.builtin.assert:
+            that:
+              - power_former_accepted is not defined
+              - "'power_mode' in ansible_failed_result.msg"
+            quiet: true
 
     # The GRUB clear script's output is pasted into grub.cfg as GRUB commands.
     - name: Run the GRUB clear-screen script

@@ -96,15 +96,26 @@ kiosk_start_on_wake: true
 # After this many seconds without the host (at least 10), the loading screen says so and names the
 # menu combo; the client keeps waiting.
 kiosk_start_host_wait_sec: 90
-# Derived, do not override.
+# power_mode always_on (role power) only: end the gaming session when the host has not answered for this
+# many seconds during one wait on the loading screen. 0: no limit, otherwise at least the wait above.
+kiosk_start_host_limit_sec: 600
+# power_mode always_on only: switch the display output off while nobody plays. false: a black picture, for a
+# TV that does not get its signal back cleanly.
+kiosk_idle_output_off: true
+# Derived, do not override. In always_on mode the console runs during a gaming session only, and
+# kiosk_start_on_wake decides whether that starts with the app or the menu.
+kiosk_always_on: "{{ power_mode | default('console') == 'always_on' }}"
 kiosk_console_service: moonlightos-console.service
-kiosk_console_units:
-  - moonlightos-console.service
-  - moonlightos-console-resume.service
-  - moonlightos-console-sleep.service
 kiosk_start_enabled: >-
   {{ kiosk_start_host | length > 0 and kiosk_start_app | length > 0
-     and (kiosk_start_on_boot | bool or kiosk_start_on_wake | bool) }}
+     and (kiosk_always_on | bool or kiosk_start_on_boot | bool or kiosk_start_on_wake | bool) }}
+kiosk_console_units: >-
+  {{ [] if not (kiosk_start_enabled | bool)
+     else ['moonlightos-console.service', 'moonlightos-idle.service'] if kiosk_always_on | bool
+     else ['moonlightos-console.service', 'moonlightos-console-resume.service', 'moonlightos-console-sleep.service'] }}
+kiosk_console_units_unwanted: >-
+  {{ ['moonlightos-console.service', 'moonlightos-idle.service', 'moonlightos-console-resume.service',
+      'moonlightos-console-sleep.service'] | difference(kiosk_console_units) }}
 
 # --- Diagnostics -------------------------------------------------------------------------
 # Sunshine address as seen from the client VLAN; only used by moonlightos-diag.

@@ -5,31 +5,43 @@
 power_events_wake: "{{ power_events_url | length > 0 and power_events_on_wake | bool }}"
 power_events_sleep: "{{ power_events_url | length > 0 and power_events_on_sleep | bool }}"
 power_events_tv: "{{ power_events_tv_mac | length > 0 }}"
-# Events run at boot and after resume (power-notify arguments), in this order.
+# Events run at boot and after resume, or at the start of a session (power-notify arguments), in this order.
 power_events_on_start: "{{ (['tv'] if power_events_tv | bool else []) + (['wake'] if power_events_wake | bool else []) }}"
 power_events_url_file: /etc/moonlightos/power-events.url
 power_events_helper: /usr/local/libexec/moonlightos/power-notify
+# Account of the units that ask systemd for its state when they stop.
+power_events_user: moonlightos-events
 
-# power_always_on wins over the switches of the three sleep triggers.
-power_pad_sleep_wanted: "{{ power_pad_sleep_enabled | bool and not (power_always_on | bool) }}"
-power_guide_sleep_wanted: "{{ power_guide_sleep_enabled | bool and not (power_always_on | bool) }}"
+power_always_on_mode: "{{ power_mode == 'always_on' }}"
+power_session_target: moonlightos-session.target
+
+# udev rule "controller gone". In always_on mode a Home hold ends the session through it as well, so
+# it stays when only the grace period is switched off (PAD_SLEEP=0 in power.conf).
+power_pad_rule_wanted: "{{ power_pad_sleep_enabled | bool or (power_always_on_mode | bool and power_guide_sleep_enabled | bool) }}"
+# Home-button watcher. In always_on mode a short press starts a session, whatever a hold does.
+power_guide_watch_wanted: "{{ power_guide_sleep_enabled | bool or power_always_on_mode | bool }}"
 
 # Host-away sleep needs the Sunshine host (kiosk role setting, also in moonlightos.conf).
-power_host_sleep_wanted: "{{ power_host_sleep_enabled | bool and not (power_always_on | bool) and (kiosk_sunshine_host | default('')) | length > 0 }}"
+power_host_sleep_wanted: "{{ power_host_sleep_enabled | bool and (kiosk_sunshine_host | default('')) | length > 0 }}"
 
 # Units installed while "wanted" is true, disabled and removed otherwise (tasks/power-unit.yml).
-# The boot unit also carries the sleep event at power-off, from its ExecStop.
+# The boot unit also carries the sleep event at power-off. The session units have
+# their own names: a unit left active by the other mode would swallow the next session's start.
 power_optional_units:
   - unit: moonlightos-wake-sound.service
-    wanted: "{{ power_sound_on_boot | bool or power_sound_on_wake | bool }}"
+    wanted: "{{ power_sound_on_boot | bool or (power_sound_on_wake | bool and not (power_always_on_mode | bool)) }}"
   - unit: moonlightos-sleep-sound.service
-    wanted: "{{ power_sound_on_sleep | bool or power_sound_on_poweroff | bool }}"
+    wanted: "{{ power_sound_on_poweroff | bool or (power_sound_on_sleep | bool and not (power_always_on_mode | bool)) }}"
+  - unit: moonlightos-session-sound.service
+    wanted: "{{ power_always_on_mode | bool and (power_sound_on_wake | bool or power_sound_on_sleep | bool) }}"
   - unit: moonlightos-power-events.service
-    wanted: "{{ power_events_on_start | length > 0 or power_events_sleep | bool }}"
+    wanted: "{{ not (power_always_on_mode | bool) and (power_events_on_start | length > 0 or power_events_sleep | bool) }}"
   - unit: moonlightos-power-events-resume.service
-    wanted: "{{ power_events_on_start | length > 0 }}"
+    wanted: "{{ not (power_always_on_mode | bool) and power_events_on_start | length > 0 }}"
   - unit: moonlightos-power-events-suspend.service
-    wanted: "{{ power_events_sleep | bool }}"
+    wanted: "{{ not (power_always_on_mode | bool) and power_events_sleep | bool }}"
+  - unit: moonlightos-session-events.service
+    wanted: "{{ power_always_on_mode | bool and (power_events_on_start | length > 0 or power_events_sleep | bool) }}"
   - unit: moonlightos-host-sleep.service
     wanted: "{{ power_host_sleep_wanted | bool }}"
 

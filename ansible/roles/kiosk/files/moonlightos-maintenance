@@ -5,11 +5,17 @@
 #   moonlightos-maintenance on      stop the kiosk, keep it stopped across reboots, login prompt on tty
 #   moonlightos-maintenance off     remove the flag and start the kiosk again
 #   moonlightos-maintenance status  show the current state
+#
+# With power_mode always_on, "on" also ends a gaming session (without a sleep event: the TV stays on for the
+# login prompt), and "off" leads to no session: switch the controller on, or press Home, to play.
 set -euo pipefail
 
 # shellcheck source=/dev/null
 source /etc/moonlightos/moonlightos.conf
+# shellcheck source=/dev/null
+[[ -r /etc/moonlightos/power.conf ]] && source /etc/moonlightos/power.conf
 flag=/etc/moonlightos/maintenance
+session=moonlightos-session.target
 getty="getty@${MOONLIGHTOS_TTY}.service"
 # Console mode: the supervisor starts the kiosk, so it is the unit to stop and start.
 console=moonlightos-console.service
@@ -22,6 +28,11 @@ fi
 case "${1:-status}" in
     on)
         touch "$flag"
+        if [[ ${POWER_MODE:-console} == always_on ]]; then
+            systemctl stop "$session"
+            # The display output is off without a session.
+            { echo 0 > /sys/class/graphics/fb0/blank; } 2>/dev/null || true
+        fi
         if [[ ${MOONLIGHTOS_CONSOLE:-0} == 1 ]]; then
             systemctl stop "$console"
             /usr/local/libexec/moonlightos/moonlightos-splash quit 2>/dev/null || true
@@ -34,7 +45,11 @@ case "${1:-status}" in
         rm -f "$flag"
         systemctl reset-failed "$MOONLIGHTOS_SERVICE" || true
         # Conflicts= in the kiosk unit stops the getty on this TTY.
-        if [[ ${MOONLIGHTOS_CONSOLE:-0} == 1 ]]; then
+        if [[ ${POWER_MODE:-console} == always_on ]]; then
+            systemctl stop "$getty"
+            systemctl start moonlightos-idle.service
+            echo "Maintenance mode OFF. No gaming session: switch the controller on or press Home to start one."
+        elif [[ ${MOONLIGHTOS_CONSOLE:-0} == 1 ]]; then
             systemctl stop "$getty"
             systemctl start "$console"
             echo "Maintenance mode OFF. Console started (loading screen, then the start app)."
@@ -45,6 +60,9 @@ case "${1:-status}" in
         ;;
     status)
         if [[ -e $flag ]]; then echo "maintenance: on"; else echo "maintenance: off"; fi
+        if [[ ${POWER_MODE:-console} == always_on ]]; then
+            echo "gaming session: $(systemctl is-active "$session" || true)"
+        fi
         systemctl --no-pager --lines=0 status "$MOONLIGHTOS_SERVICE" || true
         ;;
     *)

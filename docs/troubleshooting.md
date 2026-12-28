@@ -165,7 +165,7 @@ ip route get <sunshine-address>
 - [ ] Host shows as paired on Sunshine but Moonlight says unpaired: the kiosk user has its own config;
       pair again as the kiosk user (`moonlightos-pair`).
 
-### Console mode: loading screen, start app, menu
+### Loading screen, start app, menu
 
 ```sh
 journalctl -b -t moonlightos-console                # states: loading, host answers, stream ended, menu
@@ -182,12 +182,13 @@ sudo systemctl start moonlight-kiosk
 ```
 
 - [ ] No `moonlightos-console` log at all: `kiosk_start_host` or `kiosk_start_app` is empty, or both
-      `kiosk_start_on_boot` and `kiosk_start_on_wake` are false, so console mode is off and the
-      kiosk shows the menu as before.
+      `kiosk_start_on_boot` and `kiosk_start_on_wake` are false, so the start app is off and the
+      kiosk shows the menu. In `always_on` mode there is a log only from the first session on (section 8).
 - [ ] The loading screen stays and says the PC is not answering: the host did not wake in
       `kiosk_start_host_wait_sec`. The client keeps sending Wake-on-LAN (with `kiosk_start_host_mac`)
       and starts the app once the host answers. Check Wake on Magic Packet on the host and the
-      gateway's ARP entry for a host on another VLAN. Start+Select+LB+RB opens the menu meanwhile.
+      gateway's ARP entry for a host on another VLAN. Start+Select+LB+RB opens the menu meanwhile. In
+      `always_on` mode the session ends after `kiosk_start_host_limit_sec`.
 - [ ] A black screen instead of the logo: `boot_splash_enabled` is false (no Plymouth, so no loading
       screen), or `moonlightos-splash show` failed (the console log says so).
 - [ ] The app starts again and again, then the menu: `outcome host-ended` twice within 2 minutes (the
@@ -196,7 +197,7 @@ sudo systemctl start moonlight-kiosk
       that address with `moonlightos-pair`).
 - [ ] `hit its start limit; leaving the screen to the login prompt`: the kiosk unit hit its start limit; fix the
       cause, then `sudo systemctl reset-failed moonlight-kiosk` and `sudo systemctl restart
-      moonlightos-console`.
+      moonlightos-console`. During a session a short press of Home does the second.
 - [ ] Moonlight asks whether to quit another app: something else runs on the host. Quit it to stream
       the start app; cancelling counts as an error.
 - [ ] After a new Moonlight package the launch still looks like the old one (grey frame, Moonlight's
@@ -217,7 +218,39 @@ sudo systemctl start moonlight-kiosk
       TV in Game mode, host frame rate locked at 60.
 - [ ] Input lag: measure separately (240 fps camera), see the report template.
 
-## 8. Client does not sleep or wake
+## 8. Client does not sleep or wake, or a session does not start or end
+
+`grep POWER_MODE /etc/moonlightos/power.conf` prints the mode, and so does `sudo moonlightos-diag`. In `always_on` mode
+the machine never sleeps on purpose: start with the next section. Everything after it that speaks of a suspend is about
+`console` mode, but the same helpers and logs decide when a session ends.
+
+### Gaming session (`always_on` mode)
+
+```sh
+systemctl status moonlightos-session.target                  # active = somebody plays
+systemctl list-dependencies moonlightos-session.target       # its parts
+journalctl -b -u moonlightos-session.target -t moonlightos-console -t moonlightos-pad-guide \
+  -t moonlightos-pad-sleep -t moonlightos-host-sleep         # starts, ends and their reasons
+lsusb | grep -i <vendor>                                     # receiver ID with the controller on and off
+sudo systemctl start moonlightos-session.target              # by hand; "stop" ends it
+```
+
+- [ ] The controller is on and nothing happens: press Home briefly. If a session starts now, udev did not see the
+      receiver change its ID; compare `lsusb` with `power_pad_usb_vendor` and `power_pad_usb_product`. That is also
+      expected when the controller stayed on after the last session.
+- [ ] `systemctl start` does nothing either: maintenance mode is on (`/etc/moonlightos/maintenance` exists), or
+      `moonlightos-pair` is running (`/run/moonlightos/pairing`).
+- [ ] The session does not end when the controller goes off: a stream goes on without a controller, on purpose. Hold
+      Home until the controller goes off, or end the stream on the PC. Otherwise `-t moonlightos-pad-sleep` says what
+      it waits for.
+- [ ] The session ended by itself on the loading screen: the PC did not answer for `kiosk_start_host_limit_sec`.
+- [ ] No picture although a session runs, and it worked before the last end: the TV did not take the signal after the
+      output was off. Set `kiosk_idle_output_off: false`; idle then shows a black picture instead.
+- [ ] No picture and no session, but a login is needed at the machine: `sudo moonlightos-maintenance on` over SSH, or
+      Ctrl+Alt+F2 on a keyboard. The keyboard alone may not switch the output on again:
+      `echo 0 | sudo tee /sys/class/graphics/fb0/blank` does.
+
+### Sleep and wake (`console` mode)
 
 ```sh
 journalctl -b -t moonlightos-pad-sleep            # each decision: counting, blocked, suspending
@@ -227,8 +260,8 @@ lsusb | grep -i <vendor>                          # receiver ID with the pad on 
 journalctl -b -k | grep -E "PM: suspend|Waking up from"
 ```
 
-- [ ] Never sleeps, and `systemctl is-enabled suspend.target` says `masked`: `power_always_on` is
-      true, which is meant to keep it awake. Set it to false and run the playbook to sleep again.
+- [ ] Never sleeps, and `systemctl is-enabled suspend.target` says `masked`: `power_mode` is
+      `always_on`, which is meant to keep it awake. Set it to `console` and run the playbook to sleep again.
 - [ ] Does not sleep: the log says why (stream running, maintenance mode, SSH session). An open SSH
       login blocks it on purpose; log out. If the log is empty, the receiver's ID with the pad on does
       not match `power_pad_usb_vendor` / `power_pad_usb_product`.
@@ -238,11 +271,11 @@ journalctl -b -k | grep -E "PM: suspend|Waking up from"
       is switched on; a model that does not re-enumerate cannot wake the client this way.
 - [ ] Wakes again right away: something else on USB changed state; check `journalctl -b -k` around
       the wake for `usb` lines. After "Sleep" in Big Picture the pad is still on; switching it off
-      (or its own power-off timer) changes the receiver's ID and wakes the client. In console mode the
+      (or its own power-off timer) changes the receiver's ID and wakes the client. With a start app the
       client then wakes the PC too, and sleeps again after `power_pad_sleep_grace_sec`. Known and
       accepted (2026-12-09).
 - [ ] After wake the TV stays black: the display path did not come back; `sudo systemctl restart
-      moonlight-kiosk` (in console mode `sudo systemctl restart moonlightos-console`) and note it in
+      moonlight-kiosk` (with a start app `sudo systemctl restart moonlightos-console`) and note it in
       the report (AC-POWER-RESUME).
 
 ### No power sound
@@ -250,7 +283,8 @@ journalctl -b -k | grep -E "PM: suspend|Waking up from"
 ```sh
 aplay -l | grep -i analog                          # internal speaker: card PCH, device 0 (ALC233 Analog)
 amixer -c PCH scontrols                            # Master, Speaker, ... (codec dependent)
-sudo systemctl start moonlightos-wake-sound.service
+sudo systemctl start moonlightos-wake-sound.service   # console mode; always_on: start a session
+journalctl -b -u moonlightos-session-sound         # start and end of a session (always_on)
 journalctl -b -u moonlightos-wake-sound            # after boot and resume
 journalctl -b -1 -u moonlightos-sleep-sound        # before the last suspend or power-off
 ls /etc/systemd/system/{suspend,sleep,poweroff,multi-user}.target.wants/ | grep sound
@@ -265,9 +299,10 @@ ls /etc/systemd/system/{suspend,sleep,poweroff,multi-user}.target.wants/ | grep 
       the front jack mute the speaker (`Auto-Mute Mode`).
 - [ ] The start of the beep is cut off after resume: the codec was still powering up; lengthen the
       leading silence (`PAD`) in `scripts/make-power-sound.py`, regenerate, re-run the playbook.
-- [ ] A reboot is silent on purpose; only power-off plays the sound.
+- [ ] A reboot is silent on purpose; only power-off plays the sound. In `always_on` mode a reboot during a session
+      plays the one for its end.
 
-### Home hold does not put the client to sleep
+### Home hold does not put the client to sleep or end the session
 
 ```sh
 systemctl list-units 'moonlightos-pad-guide@*'     # one instance while the pad is on
@@ -286,7 +321,7 @@ udevadm info /dev/input/by-id/*event-joystick | grep -E "ID_VENDOR_ID|ID_MODEL_I
 - [ ] The pad does not switch itself off when Home is held: then nothing happens on purpose (a
       suspend with the pad on would be undone the moment it is switched off). Switch it off by hand.
 
-### Client does not sleep (or sleeps) when the PC goes away
+### Client does not sleep, or the session does not end, when the PC goes away
 
 ```sh
 systemctl status moonlightos-host-sleep.service    # active while kiosk_sunshine_host is set
@@ -305,14 +340,14 @@ journalctl -b -t moonlight-kiosk | grep 'Connection terminated'
       host stays silent for the whole wait. Raise `power_host_sleep_wait_sec` or set
       `power_host_sleep_enabled: false`.
 
-### TV or host does not wake with the client
+### TV or host does not wake with the client or the session
 
 ```sh
 journalctl -b -t moonlightos-power-events          # tv packets, wake attempts and their result
-journalctl -b -1 -t moonlightos-power-events       # the sleep event before the last suspend or power-off
-systemctl list-units 'moonlightos-power-events*' --all
+journalctl -b -1 -t moonlightos-power-events       # what was sent before the last shutdown
+systemctl list-units 'moonlightos-*-events*' --all  # session-events in always_on mode
 ls /etc/systemd/system/{sleep,suspend,multi-user}.target.wants/ | grep power-events
-sudo systemctl start moonlightos-power-events-resume.service   # tv and wake by hand
+sudo systemctl start moonlightos-power-events-resume.service   # console mode: tv and wake by hand
 ```
 
 - [ ] No log lines at all: `power_events_url` and `power_events_tv_mac` are empty, so no unit is
@@ -331,7 +366,7 @@ sudo systemctl start moonlightos-power-events-resume.service   # tv and wake by 
 - [ ] Host stays asleep: the host's adapter needs Wake on Magic Packet, and for a unicast packet
       from another VLAN also ARP offload. A host that wakes after a short sleep but not after 30
       minutes has lost its ARP entry on the gateway. See `docs/home-assistant.md`, "Prerequisites".
-- [ ] A reboot sent a `sleep` event: `systemctl list-jobs` did not show the reboot job in time.
+- [ ] A reboot sent a `sleep` event in `console` mode: `systemctl list-jobs` did not show the reboot job in time.
       Harmless (TV off and on again); note it in the report.
 
 ## 9. Boot screen, GRUB menu and rescue
@@ -448,6 +483,6 @@ sudo rm /etc/systemd/system.conf.d/90-skylab-watchdog.conf
 sudo systemctl daemon-reload
 ```
 
-A reset is like a power cut: a stream or an agent's running task is lost. As after every boot, the console switches on
-the TV and wakes the PC. The watchdog has not been tested together with suspend: do that before setting
-`power_always_on: false` again.
+A reset is like a power cut: a stream or an agent's running task is lost. A session that was active ends without a
+`sleep` event, so the TV may stay on without a picture; with the controller still on, a new one starts. The watchdog has
+not been tested together with suspend: do that before setting `power_mode: console`.

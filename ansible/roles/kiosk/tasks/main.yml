@@ -115,8 +115,8 @@
     mode: "0755"
   notify: Restart kiosk
 
-# Installed while a start app is configured; disabled, stopped and removed otherwise (an empty
-# [Install] reads as "static", which systemd_service cannot disable idempotently).
+# Installed while a start app is configured, in the set that the mode needs; disabled, stopped and removed
+# otherwise (an empty [Install] reads as "static", which systemd_service cannot disable idempotently).
 - name: Install the console units
   ansible.builtin.template:
     src: "{{ item }}.j2"
@@ -125,7 +125,6 @@
     group: root
     mode: "0644"
   loop: "{{ kiosk_console_units }}"
-  when: kiosk_start_enabled | bool
   notify:
     - Reload systemd
     - Re-enable the console units
@@ -160,28 +159,24 @@
 - name: Look for console units to remove
   ansible.builtin.stat:
     path: "/etc/systemd/system/{{ item }}"
-  loop: "{{ kiosk_console_units }}"
+  loop: "{{ kiosk_console_units_unwanted }}"
   register: kiosk_console_unit_files
-  when: not (kiosk_start_enabled | bool)
 
-- name: Stop and disable the console units
+- name: Stop and disable the console units that the mode does not need
   ansible.builtin.systemd_service:
     name: "{{ item.item }}"
     state: stopped
     enabled: false
-  loop: "{{ kiosk_console_unit_files.results | default([]) }}"
+  loop: "{{ kiosk_console_unit_files.results }}"
   loop_control:
     label: "{{ item.item }}"
-  when:
-    - not (kiosk_start_enabled | bool)
-    - item.stat.exists | default(false)
+  when: item.stat.exists
 
-- name: Remove the console units
+- name: Remove the console units that the mode does not need
   ansible.builtin.file:
     path: "/etc/systemd/system/{{ item }}"
     state: absent
-  loop: "{{ kiosk_console_units }}"
-  when: not (kiosk_start_enabled | bool)
+  loop: "{{ kiosk_console_units_unwanted }}"
   notify: Reload systemd
 
 - name: Install maintenance, pairing and diagnostics helpers
@@ -295,19 +290,53 @@
     name: moonlightos-maintenance-getty.service
     enabled: true
 
+# A dry run before the first install finds no unit file yet; that is no failure.
 - name: Enable the console units
   ansible.builtin.systemd_service:
     name: "{{ item }}"
     enabled: true
   loop: "{{ kiosk_console_units }}"
-  when: kiosk_start_enabled | bool
+  register: kiosk_console_enabled
+  failed_when:
+    - kiosk_console_enabled is failed
+    - not (ansible_check_mode and 'Could not find' in kiosk_console_enabled.msg)
 
-# In console mode the supervisor starts the kiosk when it is time to.
+# With a start app the supervisor starts the kiosk when it is time to. In always_on mode the controller
+# starts a session, never the playbook.
 - name: Start the kiosk service
   ansible.builtin.systemd_service:
     name: "{{ kiosk_console_service if kiosk_start_enabled | bool else kiosk_service_name }}"
     state: started
-  when: not kiosk_maintenance_flag.stat.exists
+  when:
+    - not kiosk_maintenance_flag.stat.exists
+    - not (kiosk_always_on | bool)
+
+- name: Look for a console or a kiosk without a gaming session (always_on mode)
+  # One line per unit, in this order.
+  ansible.builtin.command: "systemctl is-active {{ kiosk_session_units | join(' ') }}" # noqa: command-instead-of-module
+  vars:
+    kiosk_session_units: [moonlightos-session.target, "{{ kiosk_console_service }}", "{{ kiosk_service_name }}"]
+  register: kiosk_active_units
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - not kiosk_maintenance_flag.stat.exists
+    - kiosk_always_on | bool
+
+- name: Stop a console that runs without a gaming session (first run in always_on mode)
+  ansible.builtin.systemd_service:
+    name: moonlightos-idle.service
+    state: restarted
+  register: kiosk_idle_started
+  failed_when:
+    - kiosk_idle_started is failed
+    - not (ansible_check_mode and 'Could not find' in kiosk_idle_started.msg)
+  when:
+    - not kiosk_maintenance_flag.stat.exists
+    - kiosk_always_on | bool
+    - kiosk_active_units.stdout_lines[0] | default('') != 'active'
+    - "'active' in kiosk_active_units.stdout_lines[1:]"
 
 - name: Report maintenance mode
   ansible.builtin.debug:

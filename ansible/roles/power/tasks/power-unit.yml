@@ -3,7 +3,8 @@
 # (main.yml enables it after the handlers ran), disabled and removed otherwise.
 # A unit file with an empty [Install] reads as "static", which systemd_service cannot disable
 # idempotently, hence removal instead of an always-installed, disabled unit.
-# Removing a unit does not stop it: a running power event unit stays until the next shutdown.
+# Removing a unit does not stop it. A session's event unit stays until its session or the system ends; the boot
+# unit's helper would announce a power-off that the always_on mode does not, so it is stopped here.
 - name: Install {{ power_unit }}
   ansible.builtin.template:
     src: "{{ power_unit }}.j2"
@@ -30,6 +31,16 @@
   when:
     - not (power_unit_on | bool)
     - power_unit_file.stat.exists
+
+# Sends nothing: the system is not shutting down (power-notify --on-stop power-off).
+- name: Stop {{ power_unit }}
+  ansible.builtin.systemd_service:
+    name: "{{ power_unit }}"
+    state: stopped
+  when:
+    - not (power_unit_on | bool)
+    - power_unit_file.stat.exists
+    - power_unit == 'moonlightos-power-events.service'
 
 - name: Remove {{ power_unit }}
   ansible.builtin.file:

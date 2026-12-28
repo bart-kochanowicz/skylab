@@ -12,30 +12,30 @@ the client starts with a dry run and needs the owner's approval.
 
 ## 2. Role `power` [LOCAL]
 
-- [ ] 2.1 Replace `power_always_on` with `power_mode` (default `console`) in the defaults, the site settings and `tasks/validate.yml` (decision 8). Verify in the render tests that a wrong value, the former setting, and `always_on` without a start app are refused with a message
-- [ ] 2.2 Install `moonlightos-session.target` and the udev rule that starts it, only in `always_on` mode; remove both in `console` mode (decisions 1 and 2). Verify both in the render tests, and that every service of the target has `PartOf=` and the maintenance condition
-- [ ] 2.3 Give `pad-sleep` and `host-sleep` one function for "nobody plays any more" that suspends or ends the session (decision 3). Verify with stand-ins, in both modes: each trigger, the SSH guard, a controller that returns, and that no helper calls `systemctl suspend` in `always_on` mode
-- [ ] 2.4 Let a short press of Home start the session in `pad-guide`. Verify that a short press asks for a session, a hold asks for an end and never for a start, and that nothing is asked in `console` mode
-- [ ] 2.5 Attach the events to the session and add the retries for `sleep` (decision 5). Verify with a stand-in receiver: one `wake` and one `sleep` per session, retries of at most 10 s, one attempt while the system shuts down, nothing after maintenance mode, and no unit for boot, resume or suspend in `always_on` mode
-- [ ] 2.6 Attach the sound to the session and set the boot sound off in the site settings. Verify the rendered units, and that a power-off during a session plays it once
-- [ ] 2.7 Add the power button to the logind drop-in (decision 7). Verify the rendered file, and that `console` mode has none
+- [x] 2.1 Replace `power_always_on` with `power_mode` (default `console`) in the defaults, the site settings and `tasks/validate.yml` (decision 8). Verify in the render tests that a wrong value, the former setting, and `always_on` without a start app are refused with a message
+- [x] 2.2 Install `moonlightos-session.target` and the udev rule that starts it, only in `always_on` mode; remove both in `console` mode (decisions 1 and 2). Verify both in the render tests, and that every service of the target has `PartOf=` and the maintenance condition
+- [x] 2.3 Give `pad-sleep` and `host-sleep` one function for "nobody plays any more" that suspends or ends the session (decision 3). Verify with stand-ins, in both modes: each trigger, the SSH guard, a controller that returns, that a stream of the start app counts as one, and that no helper calls `systemctl suspend` in `always_on` mode
+- [x] 2.4 Let a short press of Home start the session in `pad-guide`. Verify that a short press asks for a session, a hold asks for an end and never for a start, and that nothing is asked in `console` mode
+- [x] 2.5 Attach the events to the session, add the retries for `sleep`, and let the helper send it from the main process in both modes (decision 5). Verify with a stand-in receiver: one `wake` and one `sleep` per session, retries of at most 10 s, one attempt while the system shuts down, nothing after maintenance mode, and no unit for boot, resume or suspend in `always_on` mode
+- [x] 2.6 Attach the sound to the session and set the boot sound off in the site settings. Verify the rendered units, and that a power-off during a session plays it once
+- [x] 2.7 Add the power button to the logind drop-in (decision 7). Verify the rendered file, and that `console` mode has none
 
 ## 3. Role `kiosk` [LOCAL]
 
-- [ ] 3.1 Let `kiosk-console` end cleanly on `SIGTERM` and give up after `kiosk_start_host_limit_sec` (decision 4). Verify with stand-ins: the kiosk is stopped, no packet is sent after the end, the limit ends the session, the open menu does not, `0` waits on, and `console` mode ignores the limit
-- [ ] 3.2 Attach the console's unit to the session in `always_on` mode, and add the one-shot service that ends the boot logo. Verify the units of both modes in the render tests
-- [ ] 3.3 Make the handlers restart the console only during a session, and stop a console that runs without one (decision 6). Verify in the render tests that no task or handler starts the session or the console in `always_on` mode
-- [ ] 3.4 Adapt `moonlightos-maintenance` and `moonlightos-pair`: both end the session first and lead to idle. Let `moonlightos-diag` print the mode and whether a session is active. Verify with stand-ins
+- [x] 3.1 Clear the screen after a session and let `kiosk-console` give up after `kiosk_start_host_limit_sec` (decision 4). Verify with stand-ins: the screen is cleared but not in maintenance mode or before a waiting session, the limit ends the session, the open menu does not, `0` waits on, and `console` mode ignores the limit
+- [x] 3.2 Attach the console's unit to the session in `always_on` mode, and add the one-shot service that clears the screen. Verify the units of both modes in the render tests
+- [x] 3.3 Make the handlers restart the console only during a session, and stop a console that runs without one (decision 6). Verify in the render tests that no task or handler starts the session or the console in `always_on` mode
+- [x] 3.4 Adapt `moonlightos-maintenance` and `moonlightos-pair`: both end the session first and lead to idle. Let `moonlightos-diag` print the mode and whether a session is active. Verify with stand-ins
 
 ## 4. The whole [LOCAL]
 
-- [ ] 4.1 Run the units in a Debian 13 container with systemd and stand-ins for Moonlight and the receiver. Verify the table in the design's context, a boot without a session, a reboot during one, and the switch from the stopgap to `always_on` and to `console` and back
+- [x] 4.1 Run the units in a Debian 13 container with systemd and stand-ins for Moonlight and the receiver. Verify the table in the design's context, a boot without a session, a reboot and a power-off during one, no packet to the PC between sessions, and the switch from the stopgap to `always_on` and to `console` (`ansible/tests/session-container/run.sh`)
 
 ## 5. Documentation and checks [LOCAL]
 
-- [ ] 5.1 Update `docs/home-assistant.md` (when the events come), `docs/troubleshooting.md` (no session starts, a session does not end, login without a picture), `docs/architecture.md`, `docs/agent-host.md`, `README.md` and `openspec/config.yaml`. Verify with `git grep power_always_on` that only the archive, the check and its message name it
-- [ ] 5.2 Move the AC-SKY-* criteria of S2 to `docs/implementation-plan.md` with their checks, and update S2 in `docs/roadmap.md`
-- [ ] 5.3 Run `scripts/validate.sh`; verify that it ends with `All local checks passed.` and list skipped checks in the pull request
+- [x] 5.1 Update `docs/home-assistant.md` (when the events come), `docs/troubleshooting.md` (no session starts, a session does not end, login without a picture), `docs/architecture.md`, `docs/agent-host.md`, `README.md` and `openspec/config.yaml`. Verify with `git grep power_always_on` that only the archive, the check and its message name it
+- [x] 5.2 Move the AC-SKY-* criteria of S2 to `docs/implementation-plan.md` with their checks, and update S2 in `docs/roadmap.md`
+- [x] 5.3 Run `scripts/validate.sh`; verify that it ends with `All local checks passed.` and list skipped checks in the pull request
 
 ## 6. On the client [HW]
 

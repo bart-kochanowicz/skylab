@@ -1,9 +1,8 @@
 # Skylab roadmap
 
 How the MoonlightOS console grows into Skylab, an always-on hub for game streaming, AI agents and
-remote development. S3 and S4 are on the machine, with open checks in the `tasks.md` of their
-changes. **The other phases from S2 on are planned, not built**; until S2, `power_always_on` keeps the machine
-from sleeping as a stopgap. What exists today and how the parts fit together: [`architecture.md`](architecture.md). References D1 to D12 are
+remote development. S2 is built, and S3 and S4 are on the machine; their open checks are in the `tasks.md` of their
+changes. **S5 to S9 are planned, not built.** What exists today and how the parts fit together: [`architecture.md`](architecture.md). References D1 to D12 are
 decisions in the design of the OpenSpec change `evolve-moonlightos-into-skylab`.
 
 Phases are numbered S1 to S9, so they are not confused with phases 0 to 3 of
@@ -60,7 +59,8 @@ before [HW] (AC-KIOSK-CONSOLE-WAKE or its always-on counterpart).
 | --- | --- |
 | Objective | The machine stays up around the clock while the console still feels like a console |
 | Motivation | Remote work needs a machine that is reachable without someone switching on a controller |
-| Scope | `power_mode` (default `console`), which replaces the stopgap `power_always_on`; idle state in the console supervisor; session start on "controller on"; session end from pad sleep, Home hold and a silent PC; `wake` and `sleep` events, the TV packet and sounds bound to the session; suspend refused; power button policy; a limit on how long the loading screen waits (it wakes the PC without end today, and a still logo is bad for an OLED) |
+| Change | `add-always-on-mode`; how it works: [`architecture.md`](architecture.md#two-lifecycles) |
+| Scope | `power_mode` (default `console`), which replaces a stopgap that only kept the machine awake; the gaming session as a systemd target; session start on "controller on" and a short press of Home; session end from pad sleep, Home hold and a silent PC; `wake` and `sleep` events, the TV packet and sounds bound to the session; suspend refused; power button policy; a limit on how long the loading screen waits (it wakes the PC, and a still logo is bad for an OLED) |
 | Moved out | The hardware watchdog has its own change, `add-hardware-watchdog`, after a freeze on 2026-12-26 (AC-SKY-WATCHDOG) |
 | Non-goals | Any agent software; new event names; detecting that the TV was switched off, apart from measuring whether the machine can see it |
 | Dependencies | S1. `start-kiosk-without-network` and `keep-client-awake` have to be archived first, because S2 edits the same requirements; both still have open checks. The renderer is decided (HW-04) |
@@ -69,18 +69,8 @@ before [HW] (AC-KIOSK-CONSOLE-WAKE or its always-on counterpart).
 | Local validation | Render tests for both modes; helper tests with stubs for every transition, including "idle sends no packet" and "a boot sends no event" |
 | Rollback | `power_mode: console`, one playbook run |
 
-Acceptance [HW], with `power_mode: always_on`:
-
-| ID | Criterion |
-| --- | --- |
-| AC-SKY-UPTIME | Over 7 days of normal use the machine never suspends and has no unplanned reboot; `systemctl suspend` is refused |
-| AC-SKY-SESSION-START | Controller on in idle → loading screen, TV and PC on, input selected, stream running; no slower than the wake from suspend measured before the change |
-| AC-SKY-SESSION-END | Home hold, controller off for the grace period, and "Sleep" on the PC each end the session: one `sleep` event, TV and PC follow the existing options, and an SSH session opened before stays connected |
-| AC-SKY-IDLE | One hour in idle: no Wake-on-LAN packet, no probe of the PC, no `wake` event, the PC and the TV stay off, Moonlight and Plymouth do not run |
-| AC-SKY-BOOT-QUIET | A reboot with nobody playing switches on neither the TV nor the PC |
-| AC-SKY-SSH-GUARD | With an SSH session open, a Home hold still ends the gaming session |
-| AC-SKY-POWER-LOSS | After the power is cut and restored the machine boots by itself |
-| AC-SKY-CONSOLE-MODE | With `power_mode: console` the AC-POWER-* and AC-KIOSK-CONSOLE-* checks still pass |
+Acceptance: the AC-SKY-* criteria of S2 are in
+[`implementation-plan.md`](implementation-plan.md#platform-phase-s2-always-on-mode--local--hw).
 
 ## S3: Agent host foundation
 
@@ -124,7 +114,7 @@ Workspace in the agent user's home:
 | Motivation | The main reason for the platform |
 | Scope | T3 Code through its own background service (D7); Claude Code, Codex and OpenCode at pinned versions; interactive sign-in documented step by step; access through an SSH port forward; update, recovery and removal steps; the flow from worktree to pull request with a human merge |
 | Non-goals | Access from phones; T3 Connect; public or private HTTPS; agents that deploy |
-| Dependencies | S3 (user, toolchain, limits). Not S2: the machine already stays on, but until S2 a power cut needs somebody at home |
+| Dependencies | S3 (user, toolchain, limits). Not S2: the machine stayed on before it |
 | Decided | Agents have a GitHub account of their own without write access, and open pull requests from forks. The owner stays the author of the commits (design of `add-t3code`, decisions 1 to 3) |
 | Homelab | None for the laptop: its SSH rule exists. A phone would need a new rule |
 | Risks | T3 Code's updater and Ansible fight over the version: Ansible installs once and never downgrades. Upstream changes the service: check its documentation again when proposing S4. Telemetry: off by default |

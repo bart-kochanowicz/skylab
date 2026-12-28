@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Announce the client's power transitions and wake the TV. Managed by Ansible.
 
-    power-notify [--tv-mac MAC] [--retry-sec N] [--unless-reboot] EVENT...
+    power-notify [--tv-mac MAC] [--retry-sec N] [--on-stop session|power-off] [EVENT...]
 
 EVENT is one or more of, run in the order given:
 
@@ -9,14 +9,21 @@ EVENT is one or more of, run in the order given:
          packet for --tv-mac on UDP port 9, three times, 1 s apart.
   wake   POST {"event": "wake"} to the power event URL. Waits for the link, then tries every 2 s
          (3 s per attempt) until a 2xx answer or --retry-sec have passed.
-  sleep  POST {"event": "sleep"}, a single attempt with a 2 s timeout. With --unless-reboot,
-         nothing is sent while a reboot is queued (systemctl list-jobs).
+  sleep  POST {"event": "sleep"}, a single attempt with a 2 s timeout.
+
+With --on-stop the helper stays after the events and sends "sleep" when systemd stops it (SIGTERM), also in
+the middle of the wake retries, which end then. It has to stay: systemd gives credentials, and so the URL, to
+the main process but not to the commands of ExecStop=.
+
+  --on-stop power-off  One attempt, only while the system shuts down and no reboot is queued.
+  --on-stop session    The end of a gaming session (always_on mode): every second for up to 10 s, or once
+                       while the system shuts down; nothing in maintenance mode.
 
 The URL is a secret: it is read from the systemd credential "url" ($CREDENTIALS_DIRECTORY/url) and
 log lines name its host, never its path. Without a URL, wake and sleep do nothing. Failures are
 logged and the exit code stays 0, so a power transition never fails because of the network.
 
-Run by moonlightos-power-events*.service; logs: journalctl -t moonlightos-power-events
+Run by moonlightos-power-events*.service and moonlightos-session-events.service; logs: journalctl -t moonlightos-power-events
 Standard library only. The options after "testing" only exist for ansible/tests/test-power-notify.py.
 """
 
@@ -24,6 +31,7 @@ import argparse
 import json
 import os
 import re
+import signal
 import socket
 import ssl
 import subprocess
@@ -37,6 +45,8 @@ LINK_WAIT_SEC = 15
 WAKE_ATTEMPT_SEC = 3
 WAKE_INTERVAL_SEC = 2
 SLEEP_TIMEOUT_SEC = 2
+SESSION_END_SEC = 10
+SESSION_END_INTERVAL_SEC = 1
 TV_PACKETS = 3
 TV_INTERVAL_SEC = 1
 REBOOT_TARGETS = {"reboot.target", "kexec.target", "soft-reboot.target"}
@@ -205,11 +215,40 @@ def reboot_queued(systemctl):
     return False
 
 
-def send_sleep(args, url, opener):
+def system_stopping(systemctl):
+    """Also True when systemd does not answer: do not hold up what may be a shutdown."""
+    try:
+        state = subprocess.run([systemctl, "is-system-running"], capture_output=True, text=True, timeout=2,
+                               check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return True
+    return state.strip() not in ("initializing", "starting", "running", "degraded", "maintenance")
+
+
+def send_session_end(args, url, opener):
+    """The sleep event of a session's end. A new session waits for this, hence the short limit."""
     host = url_host(url)
-    if args.unless_reboot and reboot_queued(args.systemctl):
-        log("sleep: a reboot is queued, no event sent.")
+    if os.path.exists(args.maintenance_file):
+        log("sleep: maintenance mode is on, no event sent.")
         return
+    deadline = time.monotonic() + (0 if system_stopping(args.systemctl) else SESSION_END_SEC)
+    attempt = 0
+    while True:
+        attempt += 1
+        timeout = min(SLEEP_TIMEOUT_SEC, max(0.5, deadline - time.monotonic())) if attempt > 1 else SLEEP_TIMEOUT_SEC
+        accepted, detail = post(opener, url, "sleep", timeout)
+        if accepted:
+            log(f"sleep: event accepted by {host} ({detail}, attempt {attempt}).")
+            return
+        log(f"sleep: attempt {attempt} to {host} failed: {detail}.")
+        if time.monotonic() + SESSION_END_INTERVAL_SEC >= deadline:
+            log(f"sleep: giving up after {attempt} attempt(s).")
+            return
+        time.sleep(SESSION_END_INTERVAL_SEC)
+
+
+def send_sleep(url, opener):
+    host = url_host(url)
     accepted, detail = post(opener, url, "sleep", SLEEP_TIMEOUT_SEC)
     if accepted:
         log(f"sleep: event accepted by {host} ({detail}).")
@@ -217,7 +256,25 @@ def send_sleep(args, url, opener):
         log(f"sleep: event to {host} failed: {detail}.")
 
 
+def send_power_off(args, url, opener):
+    if not system_stopping(args.systemctl):
+        log("sleep: the system is not shutting down, no event sent.")
+    elif reboot_queued(args.systemctl):
+        log("sleep: a reboot is queued, no event sent.")
+    else:
+        send_sleep(url, opener)
+
+
 # --- Main -----------------------------------------------------------------------------------------
+class Stop(BaseException):
+    """systemd stops the unit. Not an Exception: no handler on the way may take it for a failed attempt."""
+
+
+def raise_stop(_signum, _frame):
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    raise Stop
+
+
 def mac_address(value):
     if value and not MAC_RE.match(value):  # argparse also passes the "" default through here
         raise argparse.ArgumentTypeError("expected six hex byte pairs separated by ':' or '-'")
@@ -226,30 +283,31 @@ def mac_address(value):
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description="Announce power transitions and wake the TV.")
-    parser.add_argument("events", nargs="+", choices=["tv", "wake", "sleep"], metavar="EVENT",
+    parser.add_argument("events", nargs="*", metavar="EVENT",
                         help="tv, wake or sleep, run in the order given")
     parser.add_argument("--tv-mac", type=mac_address, default="", help="MAC address of the TV")
     parser.add_argument("--retry-sec", type=float, default=60.0,
                         help="how long the wake event is retried (default 60)")
-    parser.add_argument("--unless-reboot", action="store_true",
-                        help="send no sleep event while a reboot is queued")
+    parser.add_argument("--on-stop", choices=["session", "power-off"],
+                        help="stay, and send the sleep event of a session's end or a power-off on SIGTERM")
     testing = parser.add_argument_group("testing")
+    testing.add_argument("--maintenance-file", default="/etc/moonlightos/maintenance", help=argparse.SUPPRESS)
     testing.add_argument("--url-file", default="", help=argparse.SUPPRESS)
     testing.add_argument("--route-file", default="/proc/net/route", help=argparse.SUPPRESS)
     testing.add_argument("--net-dir", default="/sys/class/net", help=argparse.SUPPRESS)
     testing.add_argument("--wol-address", default="<broadcast>", help=argparse.SUPPRESS)
     testing.add_argument("--wol-port", type=int, default=9, help=argparse.SUPPRESS)
     testing.add_argument("--systemctl", default="systemctl", help=argparse.SUPPRESS)
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    for event in args.events:  # not choices=: with nargs="*" argparse checks the empty default as well
+        if event not in ("tv", "wake", "sleep"):
+            parser.error(f"unknown event: {event}")
+    if not args.events and not args.on_stop:
+        parser.error("no EVENT and no --on-stop")
+    return args
 
 
-def main(argv):
-    args = parse_args(argv)
-    url = None
-    opener = None
-    if any(event in ("wake", "sleep") for event in args.events):
-        url = read_url(args)
-        opener = make_opener()
+def send_events(args, url, opener):
     for event in args.events:
         if event == "tv":
             send_tv(args)
@@ -258,7 +316,31 @@ def main(argv):
         elif event == "wake":
             send_wake(args, url, opener)
         else:
-            send_sleep(args, url, opener)
+            send_sleep(url, opener)
+
+
+def main(argv):
+    args = parse_args(argv)
+    url = None
+    opener = None
+    if args.on_stop or "wake" in args.events or "sleep" in args.events:
+        url = read_url(args)
+        opener = make_opener()
+    if not args.on_stop:
+        send_events(args, url, opener)
+        return 0
+    try:
+        signal.signal(signal.SIGTERM, raise_stop)
+        send_events(args, url, opener)
+        while True:
+            signal.pause()
+    except Stop:
+        if url is None:
+            log("sleep: no power event URL configured, nothing sent.")
+        elif args.on_stop == "session":
+            send_session_end(args, url, opener)
+        else:
+            send_power_off(args, url, opener)
     return 0
 
 

@@ -1,17 +1,25 @@
 ---
 # Fallback values. inventory/group_vars/moonlight_clients.yml overrides these site settings:
-# power_always_on, power_pad_sleep_enabled, power_pad_usb_vendor, power_pad_usb_product,
+# power_mode, power_pad_sleep_enabled, power_pad_usb_vendor, power_pad_usb_product,
 # power_pad_sleep_grace_sec, power_sound_on_*, power_sound_card, power_sound_device, power_sound_mixer,
 # power_guide_sleep_enabled, power_guide_hold_sec, power_events_on_wake, power_events_on_sleep.
 # power_events_url and power_events_tv_mac are set per host in host_vars.
 # Change them there (or in host_vars), not here, or the change has no effect.
 
-# true: the client never sleeps (always-on server). Masks systemd's sleep targets, makes logind ignore
-# idleness and sleep keys, and turns off pad sleep, Home-button sleep and host-away sleep whatever
-# their own switches say. false: undoes all of that. Power-off and reboot work either way.
-power_always_on: false
+# What the client does when nobody plays any more.
+# console:   it suspends; the controller wakes it. Events, sounds and the console follow suspend and
+#            resume.
+# always_on: it stays up, and a gaming session (moonlightos-session.target) starts with the controller
+#            and ends on the triggers below instead of a suspend. Masks systemd's sleep targets and
+#            makes logind ignore idleness, the sleep keys and the power button. Needs kiosk_start_host
+#            and kiosk_start_app.
+# Power-off and reboot by command work either way.
+power_mode: console
 
-# Suspend the client once the controller has been switched off for power_pad_sleep_grace_sec
+# The three switches power_pad_sleep_enabled, power_guide_sleep_enabled and power_host_sleep_enabled
+# name the console mode's "sleep"; in always_on mode they switch the same triggers that end a session.
+
+# Nobody plays any more once the controller has been switched off for power_pad_sleep_grace_sec
 # seconds without a break. Waking with the controller (USB root hub wakeup) stays on either way.
 power_pad_sleep_enabled: true
 # USB ID of the controller's receiver while the pad is on (lsusb, 4 hex digits each).
@@ -24,8 +32,9 @@ power_pad_sleep_poll_sec: 10
 
 # --- Power sound ---------------------------------------------------------------------------
 # One original beep (scripts/make-power-sound.py) on the internal speaker at every power
-# transition. A reboot stays silent. Test on the client:
-#   sudo systemctl start moonlightos-wake-sound.service
+# transition. A reboot stays silent. In always_on mode, on_wake and on_sleep mean the start and the
+# end of a gaming session. Test on the client:
+#   sudo -u moonlight aplay -D plughw:CARD=PCH,DEV=0 /usr/local/share/moonlightos/sounds/power.wav
 power_sound_on_boot: true
 power_sound_on_wake: true
 power_sound_on_sleep: true
@@ -45,7 +54,8 @@ power_sound_user: "{{ kiosk_user | default('moonlight') }}"
 # --- Sleep with the Home button -------------------------------------------------------------
 # Holding Home for power_guide_hold_sec makes the next "controller gone" (the GameSir pad switches
 # itself off after about 5 s of holding) suspend right away instead of after the grace period.
-# The pad-sleep guards still apply.
+# The pad-sleep guards still apply. In always_on mode it ends the session, and a shorter press starts
+# one, also with power_guide_sleep_enabled: false.
 power_guide_sleep_enabled: true
 power_guide_hold_sec: 3
 
@@ -60,7 +70,8 @@ power_host_sleep_wait_sec: 30
 
 # --- Power events and TV wake ---------------------------------------------------------------
 # POST {"event": "wake"} after every resume and at boot, and {"event": "sleep"} before every suspend
-# and power-off (not on reboot), to a Home Assistant webhook. See docs/home-assistant.md.
+# and power-off (not on reboot), to a Home Assistant webhook. In always_on mode: "wake" when a gaming
+# session starts, "sleep" when it ends, nothing else. See docs/home-assistant.md.
 # The URL is a secret: set it in host_vars only. Empty: no events.
 #   power_events_url: "https://ha.example.com/api/webhook/<id>"
 power_events_url: ""
@@ -68,7 +79,7 @@ power_events_on_wake: true
 power_events_on_sleep: true
 # How long the wake event is retried while the network comes back (seconds, at least 5).
 power_events_retry_sec: 60
-# MAC of the TV (host_vars): a Wake-on-LAN broadcast after every resume and at boot, so the TV
-# switches on with the client. Empty: no packet. Wi-Fi TVs want their Wi-Fi MAC.
+# MAC of the TV (host_vars): a Wake-on-LAN broadcast after every resume and at boot (always_on: when a
+# session starts), so the TV switches on with the client. Empty: no packet. Wi-Fi TVs want their Wi-Fi MAC.
 #   power_events_tv_mac: "02:00:00:00:00:00"
 power_events_tv_mac: ""

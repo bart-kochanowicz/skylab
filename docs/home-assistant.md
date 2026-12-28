@@ -1,18 +1,21 @@
 # Home Assistant: TV and host with the client
 
-The client can tell Home Assistant when it wakes and before it sleeps, and it can switch the TV on
-itself. With an automation like the one below, switching the controller on gives this chain:
+The client can tell Home Assistant when someone starts and stops playing, and it can switch the TV on
+itself. What that means depends on `power_mode`: in `always_on` mode the start and the end of a gaming session, in
+`console` mode the client's own wake and sleep ([architecture](architecture.md#two-lifecycles)). The events and the
+automation are the same. With an automation like the one below, switching the controller on gives this chain:
 
-1. The client wakes and sends a Wake-on-LAN broadcast for the TV on its own network.
+1. The session starts (or the client wakes) and sends a Wake-on-LAN broadcast for the TV on its own network.
 2. It sends a `wake` event to a Home Assistant webhook.
 3. Home Assistant wakes the Sunshine host and switches the TV to the client's HDMI input.
-4. When the client goes to sleep, it sends a `sleep` event, and Home Assistant can switch the TV off.
+4. When nobody plays any more, the client sends a `sleep` event, and Home Assistant can switch the TV off.
 
 The client does the TV's magic packet because a broadcast stays inside one network: from Home
 Assistant on another VLAN it would not reach the TV. The Sunshine host is usually on another VLAN
 too, so Home Assistant (or a relay) on the host's network wakes it, by a unicast packet.
 
-Role: `power` (helper `power-notify`, units `moonlightos-power-events*.service`). Spec:
+Role: `power` (helper `power-notify`, units `moonlightos-session-events.service` or
+`moonlightos-power-events*.service`). Spec:
 `openspec/specs/power-events/`.
 
 ## Contract
@@ -23,14 +26,18 @@ Role: `power` (helper `power-notify`, units `moonlightos-power-events*.service`)
 | Body | `{"event": "wake"}` or `{"event": "sleep"}`, `Content-Type: application/json` |
 | Accepted | any 2xx answer. A redirect, any other status or a network error is a failure |
 | TLS | verified against the system certificate store. No option to skip it |
-| `wake` | after every resume (controller, power button, any other wake) and once per boot, once the network is up. Retried every 2 s, 3 s per attempt, for `power_events_retry_sec` (60 s), and stops at the first 2xx |
-| `sleep` | before every suspend, hibernate or hybrid sleep, and before power-off or halt. One attempt with a 2 s timeout. Never on a reboot |
+| `wake`, `always_on` | once at the start of a session. Never at boot |
+| `wake`, `console` | after every resume (controller, power button, any other wake) and once per boot, once the network is up |
+| `wake`, both | retried every 2 s, 3 s per attempt, for `power_events_retry_sec` (60 s). Stops at the first 2xx, or when the session ends or the client goes down |
+| `sleep`, `always_on` | once at the end of a session, also when a power-off or a reboot ends it, but not when maintenance mode does. Retried for up to 10 s; one attempt with a 2 s timeout while the system shuts down |
+| `sleep`, `console` | before every suspend, hibernate or hybrid sleep, and before power-off or halt. One attempt with a 2 s timeout. Never on a reboot |
 | TV packet | magic packet for `power_events_tv_mac` to the limited broadcast address, UDP port 9, three times 1 s apart, before the `wake` event |
 
 Home Assistant answers a webhook call with `200` even when no automation listens to the ID, so a 2xx
 means "delivered". Whether the automation ran shows in its trace.
 
-A failed event never stops a power transition. A suspend waits at most 3 s for the `sleep` event.
+A failed event never stops a power transition. A suspend waits at most 3 s for the `sleep` event, and a new session at
+most 10 s for the one of the last session.
 
 ## Settings
 
@@ -46,12 +53,15 @@ power_events_tv_mac: "02:00:00:00:00:00"
 | --- | --- | --- |
 | `power_events_url` | `""` | webhook URL. Empty: no events |
 | `power_events_on_wake` / `power_events_on_sleep` | `true` | send that event (in `group_vars`) |
-| `power_events_retry_sec` | `60` | how long the `wake` event is retried after a resume (at least 5) |
+| `power_events_retry_sec` | `60` | how long the `wake` event is retried (at least 5) |
 | `power_events_tv_mac` | `""` | TV's MAC for the magic packet. Empty: no packet |
 
 On the client the URL is in `/etc/moonlightos/power-events.url` (root, 0600). The units read it as
 a systemd credential, so it is not in `systemctl show`, the process list or the journal; log lines
-name the host only. The playbook does not print it.
+name the host only. systemd hides credentials from commands in `ExecStop=`, so the helper that sends an event at the
+end keeps running until then (`power-notify --on-stop`). It runs as the system account `moonlightos-events`, because
+D-Bus, which it asks whether the machine shuts down, refuses the accounts that `DynamicUser=` invents. The playbook
+does not print the URL.
 
 To turn everything off, empty both values and re-run the playbook: the units and the URL file are
 removed.
@@ -126,17 +136,17 @@ ignore the first input switch; repeating `select_source` once after a few second
 player). Renaming the input on the TV (for example from `HDMI 3` to `MoonlightOS`) changes it, and
 with an old name the TV is neither switched on wake nor turned off on sleep.
 
-In console mode (`kiosk_start_host_mac` set) the client wakes the host itself before it streams, so
+With a start app and `kiosk_start_host_mac` set, the client wakes the host itself before it streams, so
 the host's Wake-on-LAN button in the automation is a second packet only; it does no harm.
 
-### Optional: the PC sleeps with the client
+### Optional: the PC sleeps when nobody plays
 
 The client cannot put a Windows PC to sleep. Home Assistant can, through an agent on the PC that
 offers a sleep button and a last-input sensor (HASS.Agent: a `Sleep` button and a `LastActive`
 sensor, both over MQTT). In the `sleep` branch, after the TV:
 
 ```yaml
-              # Only when nobody used the PC since the client went to sleep (someone may sit at it).
+              # Only when nobody used the PC since then (someone may sit at it).
               - delay: 15
               - if: >-
                   {{ states('sensor.sunshine_host_lastactive') in ['unavailable', 'unknown'] or
@@ -149,7 +159,7 @@ sensor, both over MQTT). In the `sleep` branch, after the TV:
 ```
 
 A PC that is already off or asleep reports `unavailable`, and the press then does nothing. The
-reverse direction, "Sleep" in Big Picture putting the client to sleep, needs no Home Assistant: the
+reverse direction, "Sleep" in Big Picture ending the session (or putting the client to sleep), needs no Home Assistant: the
 client notices the lost stream itself (`power_host_sleep_wait_sec`, README).
 
 ## Check it
@@ -158,9 +168,10 @@ On the client:
 
 ```sh
 journalctl -b -t moonlightos-power-events        # this boot: tv, wake (and the attempt count)
-journalctl -b -1 -t moonlightos-power-events     # the sleep event before the last suspend or power-off
-systemctl list-units 'moonlightos-power-events*' --all
-sudo systemctl start moonlightos-power-events-resume.service   # tv and wake by hand
+journalctl -b -1 -t moonlightos-power-events     # what was sent before the last shutdown
+systemctl list-units 'moonlightos-*-events*' --all
+sudo systemctl start moonlightos-session.target                # always_on: tv and wake, with a session
+sudo systemctl start moonlightos-power-events-resume.service   # console: tv and wake by hand
 ```
 
 In Home Assistant: Settings → Automations → the automation → Traces. More in

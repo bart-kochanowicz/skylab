@@ -47,6 +47,9 @@ class ConsoleTest(unittest.TestCase):
         self.stub("systemctl", f"""echo "systemctl $*" >> '{self.calls}'
 state='{self.state}'
 result='{self.state}.result'
+case "$1 $*" in
+    show*ActiveState,Job*) cat '{self.path("session")}' 2>/dev/null || printf 'ActiveState=inactive\\nJob=\\n'; exit 0 ;;
+esac
 case "$1" in
     show) cat "$result" 2>/dev/null || echo success; exit 0 ;;
     is-active) s="$(cat "$state")"; echo "$s"; [ "$s" = active ]; exit ;;
@@ -122,7 +125,8 @@ exit 0""")
         argv = [sys.executable, HELPER, command, "--kiosk-unit", "moonlight-kiosk.service",
                 "--run-dir", self.path("run"), "--maintenance-file", self.path("maintenance"),
                 "--splash", self.path("splash"), "--systemctl", self.path("systemctl"),
-                "--cursor-param", self.path("cursor")]
+                "--cursor-param", self.path("cursor"), "--fb-blank", self.path("fb-blank"),
+                "--tty", self.path("tty1")]
         if command == "run":
             argv += ["--host", "127.0.0.1", "--wait-sec", wait, "--port", str(self.port),
                      "--wol-ports", str(self.udp.getsockname()[1]), "--probe-interval", "0.25",
@@ -139,7 +143,8 @@ exit 0""")
         if not os.path.exists(self.calls):
             return []
         with open(self.calls, encoding="ascii") as log:
-            return [line for line in log.read().splitlines() if "is-active" not in line]
+            return [line for line in log.read().splitlines()
+                    if "is-active" not in line and "ActiveState,Job" not in line]
 
     def starts(self):
         return [line for line in self.calls_list() if line == "systemctl start moonlight-kiosk.service"]
@@ -323,6 +328,90 @@ exit 0""")
         self.assertIn("splash show", calls)
         self.assertTrue(os.path.exists(self.path("run", "suspended")))
         self.assertEqual(self.mode(), "")
+
+    # --- gaming session (always_on) -------------------------------------------------------------
+    END_SESSION = "systemctl --no-block stop moonlightos-session.target"
+
+    def text(self, name):
+        with open(self.path(name), encoding="ascii") as source:
+            return source.read()
+
+    def packets(self):
+        count = 0
+        while True:
+            try:
+                self.udp.recv(200)
+                count += 1
+            except (TimeoutError, socket.timeout):
+                return count
+
+    def test_session_switches_the_output_on_and_streams(self):
+        self.host_up()
+        proc = self.start("--session", "--no-start-on-boot")
+        self.assertTrue(self.wait_for(lambda: self.starts()), self.calls_list())
+        output = self.stop(proc)
+        self.assertEqual(self.mode(), "stream")
+        self.assertEqual(self.text("fb-blank"), "0\n")
+        self.assertIn("Gaming session: loading screen and start app.", output)
+        self.assertIn("systemctl reset-failed moonlight-kiosk.service", self.calls_list())
+
+    def test_session_without_start_on_wake_opens_the_menu(self):
+        proc = self.start("--session", "--no-start-on-wake")
+        self.assertTrue(self.wait_for(lambda: self.starts()), self.calls_list())
+        self.stop(proc)
+        self.assertEqual(self.mode(), "menu")
+
+    def test_limit_ends_the_session_and_the_packets(self):
+        proc = self.start("--session", "--host-limit-sec", "2", wait="1", mac=MAC)
+        self.assertEqual(proc.wait(timeout=10), 0)
+        self.assertIn(self.END_SESSION, self.calls_list())
+        self.assertIn("did not answer for 2 s; ending the gaming session", proc.communicate()[0])
+        self.assertGreater(self.packets(), 0)
+        time.sleep(1)
+        self.assertEqual(self.packets(), 0)
+
+    def test_no_limit_with_zero_and_outside_a_session(self):
+        for extra in (("--session", "--host-limit-sec", "0"), ("--host-limit-sec", "1")):
+            with self.subTest(extra):
+                proc = self.start(*extra, wait="1")
+                time.sleep(3)
+                self.assertIsNone(proc.poll())
+                self.stop(proc)
+                self.assertNotIn(self.END_SESSION, self.calls_list())
+
+    def test_limit_does_not_touch_the_menu(self):
+        self.press_combo(0.5)
+        proc = self.start("--session", "--host-limit-sec", "2", wait="1")
+        self.assertTrue(self.wait_for(lambda: self.starts()), self.calls_list())
+        time.sleep(2.5)
+        self.assertIsNone(proc.poll())
+        self.stop(proc)
+        self.assertNotIn(self.END_SESSION, self.calls_list())
+
+    def test_idle_stops_everything_and_switches_the_output_off(self):
+        for extra, blank in (((), "4\n"), (("--no-output-off",), "0\n")):
+            with self.subTest(extra):
+                with open(self.path("run", "mode"), "w", encoding="ascii") as out:
+                    out.write("stream\n")
+                self.assertEqual(self.start(*extra, command="idle").wait(timeout=10), 0)
+                calls = self.calls_list()
+                self.assertIn("systemctl stop moonlightos-console.service", calls)
+                self.assertIn("systemctl stop moonlight-kiosk.service", calls)
+                self.assertEqual(calls[-1], "splash quit")
+                self.assertEqual(self.mode(), "")
+                self.assertEqual(self.text("fb-blank"), blank)
+                self.assertEqual(self.cursor(), "0")
+                self.assertIn("\033[2J", self.text("tty1"))
+                self.assertFalse(any(" start " in call for call in calls), calls)
+
+    def test_idle_leaves_a_session_alone(self):
+        for state in ("ActiveState=active\nJob=\n", "ActiveState=inactive\nJob=380\n"):
+            with self.subTest(state):
+                with open(self.path("session"), "w", encoding="ascii") as out:
+                    out.write(state)
+                self.assertEqual(self.start(command="idle").wait(timeout=10), 0)
+                self.assertEqual(self.calls_list(), [])
+                self.assertFalse(os.path.exists(self.path("fb-blank")))
 
     def test_bad_arguments(self):
         self.assertEqual(self.start("--mac", "02:ab").wait(timeout=10), 2)

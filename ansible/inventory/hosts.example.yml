@@ -15,6 +15,9 @@ all:
           # Sunshine host as reachable from the client VLAN. Used only by the
           # diagnostics script (port checks); Moonlight stores paired hosts itself.
           kiosk_sunshine_host: 198.51.100.20
+          # The PC that a gaming session streams from, needed by power_mode: always_on in group_vars. Without a
+          # PC to name yet, set power_mode: console here.
+          kiosk_start_host: 198.51.100.20
     # agent_hosts:
     #   hosts:
     #     tv-client:

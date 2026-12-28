@@ -26,7 +26,9 @@
   ansible.builtin.systemd_service:
     name: moonlightos-host-sleep.service
     state: restarted
-  when: power_host_sleep_wanted | bool
+  when:
+    - power_host_sleep_wanted | bool
+    - not (power_always_on_mode | bool) or power_session_state.stdout | default('') == 'active'
 
 - name: Reload udev rules
   ansible.builtin.command: udevadm control --reload
@@ -39,7 +41,7 @@
 
 # For a pad that is already on: a "change" event (SDL ignores it; an "add" would look like a second
 # controller to Moonlight) tags its input devices for systemd, then each watcher is started by name.
-# systemd acts on SYSTEMD_WANTS only when a device first becomes active (systemd.device(5)), so after
+# systemd.device(5) promises to act on SYSTEMD_WANTS only when a device first becomes active, so after
 # Home sleep was turned off and on again with the pad connected, the event alone starts nothing.
 - name: Start the Home-button watcher for a controller that is already on
   ansible.builtin.shell: |

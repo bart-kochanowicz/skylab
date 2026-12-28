@@ -8,7 +8,7 @@ phases:
 | Part | What it is | State |
 | --- | --- | --- |
 | **MoonlightOS** | the gaming subsystem: a games console under the TV that streams from the gaming PC | in daily use; the guide is below |
-| Always-on operation | the machine stays up while the console sleeps and wakes on top of it | partly: the machine no longer sleeps, the console on top of it is planned ([roadmap](docs/roadmap.md), S2) |
+| Always-on operation | the machine stays up while gaming sessions come and go on top of it | built ([how it works](docs/architecture.md#two-lifecycles)); the checks on the machine are open (S2) |
 | AI agents and remote development | T3 Code and coding agents on the machine, used from a laptop | in place: an account with a boundary around it and its tools ([`docs/agent-host.md`](docs/agent-host.md)), and T3 Code with the agents signed in ([`docs/t3code.md`](docs/t3code.md)). Some checks are open (S4) |
 
 How the parts fit together, what the homelab around it provides, and which name belongs to what:
@@ -33,11 +33,11 @@ in 4K at 60 frames per second.
 
 It is meant to work like a console, not like a computer:
 
-- **Switch on the controller, and you are in your game library.** The box wakes up, wakes the gaming
+- **Switch on the controller, and you are in your game library.** The box wakes the gaming
   PC and the TV, and opens Steam Big Picture. Until the picture is ready, the TV shows only the
   MoonlightOS logo with a small loader.
-- **Hold the Home button, and everything goes to sleep:** the box, the TV and the gaming PC.
-  Choosing "Sleep" in Big Picture does the same.
+- **Hold the Home button, and it is over:** the TV and the gaming PC go to sleep. The box itself stays up
+  for other work, or sleeps too, whichever you set. Choosing "Sleep" in Big Picture does the same.
 - **No desktop, no mouse cursor, no login screen.** Moonlight's own menu shows only when you ask for
   it (Start+Select+LB+RB) or when the game cannot be started.
 - **It can be repaired from another computer.** SSH always works, and a maintenance mode stops the
@@ -46,35 +46,35 @@ It is meant to work like a console, not like a computer:
 The whole setup lives in this repository as Ansible roles, small helper scripts and systemd units.
 One playbook run turns a fresh Debian install into the box.
 
-> **Status (2026-12-28):** in daily use on the M720q and an LG TV, with console mode and the TV and PC
-> automation. The machine stays on (`power_always_on`), so going to sleep with the controller or the PC is
-> switched off until S2 of the [roadmap](docs/roadmap.md). Some acceptance runs have no recorded result
-> yet; see the [HW] register in [`docs/implementation-plan.md`](docs/implementation-plan.md).
+> **Status (2026-12-28):** in daily use on the M720q and an LG TV, with the start app and the TV and PC
+> automation. The mode described below, `power_mode: always_on`, is built and tested without the hardware; its
+> checks on the machine are open ([roadmap](docs/roadmap.md), S2). Some other acceptance runs have no recorded
+> result yet; see the [HW] register in [`docs/implementation-plan.md`](docs/implementation-plan.md).
 
 ## Using it
 
-> **Always on (since 2026-12-23):** `power_always_on: true` keeps the box awake for SSH, so nothing
-> below puts it to sleep: not a Home hold, a controller that is off, or **Sleep** on the PC. While
-> it waits on the loading screen the box keeps waking the PC, so a PC put to sleep during a stream
-> comes back on. To let the PC sleep, stop the picture with `sudo moonlightos-maintenance on`.
+The box has two modes (`power_mode`). Here it runs in **`always_on`**: it never sleeps, and playing is a session
+that starts and ends. Between sessions the TV gets no picture and nothing wakes the PC. In **`console`** mode, the
+role's default, the box itself sleeps and wakes instead; where that differs, it says so below.
 
 ### With the controller
 
 | You want to… | Do this |
 | --- | --- |
-| Start playing | Switch the controller on. Big Picture appears after the PC has woken up (about 20 s from sleep). |
-| Go to sleep | Hold **Home** until the controller switches off. The box, the TV and the PC go to sleep. |
-| Open Moonlight's menu (other apps, settings) | Press **Start+Select+LB+RB**, in a game or on the loading screen. The menu stays until the next sleep. |
+| Start playing | Switch the controller on, or press **Home** briefly if it is still on. Big Picture appears after the PC has woken up (about 20 s from sleep). |
+| Stop playing | Hold **Home** until the controller switches off. The TV and the PC go to sleep, in `console` mode the box too. |
+| Open Moonlight's menu (other apps, settings) | Press **Start+Select+LB+RB**, in a game or on the loading screen. The menu stays until you stop playing. |
 | Show stream statistics | Press **Select+LB+RB+X**. |
 
-If you only switch the controller off, the box goes to sleep by itself after 15 minutes, but never
-while a game is streaming. If the PC does not answer, the loading screen says so after 90 seconds
-and the menu is one button combination away.
+If you only switch the controller off, the session ends by itself after 15 minutes (in `console` mode the box goes
+to sleep), but never while a game is streaming. If the PC does not answer, the loading screen says so after 90
+seconds and the menu is one button combination away. After 10 minutes without the PC the session ends (`always_on`
+only).
 
 ### From the gaming PC
 
-Choose **Sleep** (or **Shut down**) in Big Picture. About 10 seconds later the box and the TV go to
-sleep too. With Home Assistant, the PC also goes to sleep when the box does (see
+Choose **Sleep** (or **Shut down**) in Big Picture. About 10 seconds later the session ends and the TV goes off.
+The other way round, Home Assistant can put the PC to sleep when you stop playing (see
 [`docs/home-assistant.md`](docs/home-assistant.md)).
 
 ### Over SSH, for maintenance
@@ -86,7 +86,8 @@ sleep too. With Home Assistant, the PC also goes to sleep when the box does (see
 | Pair with a Sunshine PC | `sudo moonlightos-pair <sunshine-address>`, then enter the printed PIN in Sunshine's web UI |
 | See what the console did (loading, stream, menu) | `journalctl -b -t moonlightos-console` |
 | See Moonlight's own log | `journalctl -b -t moonlight-kiosk` |
-| See why the box did or did not sleep | `journalctl -b -t moonlightos-pad-sleep`, `-t moonlightos-pad-guide`, `-t moonlightos-host-sleep` |
+| Start or end a session by hand | `sudo systemctl start moonlightos-session.target`, and `stop` |
+| See why a session ended or did not (or why the box slept) | `journalctl -b -t moonlightos-pad-sleep`, `-t moonlightos-pad-guide`, `-t moonlightos-host-sleep` |
 | Open the GRUB menu (recovery) | Press **Esc** on a keyboard during the 2 s after the Lenovo logo |
 
 When something does not work, [`docs/troubleshooting.md`](docs/troubleshooting.md) has a checklist
@@ -128,7 +129,7 @@ You need a PC with Docker to build the Moonlight package, and Ansible on the com
    ```
 
    Settings for this one box go to `inventory/host_vars/<box>.yml`, which Git ignores: the gaming
-   PC's address and MAC for console mode (`kiosk_start_host`, `kiosk_start_host_mac`), and the
+   PC's address and MAC (`kiosk_start_host`, which `always_on` mode needs, and `kiosk_start_host_mac`), and the
    Home Assistant webhook and the TV's MAC (`power_events_url`, `power_events_tv_mac`).
 
 4. **Pair** with your gaming PC: `sudo moonlightos-pair <sunshine-address>` on the box. A second
@@ -148,23 +149,27 @@ overrides the role defaults. (`all.yml` next to it is for every host, `agent_hos
 
 | Setting | What it does |
 | --- | --- |
-| `kiosk_start_host`, `kiosk_start_app` | Console mode: which PC and which app (Steam Big Picture here). Empty host: Moonlight starts in its menu, as a plain kiosk |
+| `kiosk_start_host`, `kiosk_start_app` | The start app: which PC and which app (Steam Big Picture here). Empty host: Moonlight starts in its menu, as a plain kiosk |
 | `kiosk_prefer_drm_renderer` | Draw the stream with the DRM plane renderer (`true`) or with EGL (`false`) |
 | `kiosk_session` | `kms` (default, straight to the screen) or `cage` (a Wayland fallback) |
-| `power_always_on` | `true`: the box never sleeps, whatever the sleep settings below say. `false`: they apply again |
-| `power_pad_sleep_grace_sec` | How long the box waits after the controller is switched off (900 s) |
-| `power_host_sleep_wait_sec` | How long the PC must stay silent before the box sleeps (10 s here) |
-| `power_guide_sleep_enabled` | Home-button sleep on or off |
-| `power_sound_on_boot`, `_on_wake`, `_on_sleep`, `_on_poweroff` | The short power beep on the internal speaker |
+| `power_mode` | What happens when nobody plays. `always_on`: the session ends and the box stays up. `console`: the box suspends |
+| `power_pad_sleep_grace_sec` | How long the box waits for that after the controller is switched off (900 s) |
+| `power_host_sleep_wait_sec` | How long the PC must stay silent for that (10 s here) |
+| `power_guide_sleep_enabled` | Holding Home does that at once: on or off |
+| `kiosk_start_host_limit_sec` | `always_on`: end the session when the PC has not answered for this long (600 s, `0`: never) |
+| `power_sound_on_boot`, `_on_wake`, `_on_sleep`, `_on_poweroff` | The short power beep on the internal speaker. In `always_on` mode wake and sleep are the start and end of a session |
 
 ## How it works
 
 ```
-power on → GRUB (hidden) → the MoonlightOS logo (Plymouth)
-         → console: the logo with a loader while the box wakes the PC over the network
+power on → GRUB (hidden) → the MoonlightOS logo (Plymouth) → no picture, until the controller is switched on
+session  → the logo with a loader while the box wakes the PC over the network
          → Moonlight Qt streams Steam Big Picture: Qt on DRM/KMS, VA-API hardware decoding, audio over HDMI
-         → suspend: back to the loading screen, ready for the next wake
+         → the end: no picture again
 ```
+
+In `console` mode the box goes to the loading screen right after the logo, and ends with a suspend.
+
 
 - Moonlight runs as an unprivileged user on the first text console, drawing straight to the screen
   through DRM/KMS. There is no X11, Wayland compositor or desktop environment.
@@ -176,8 +181,9 @@ power on → GRUB (hidden) → the MoonlightOS logo (Plymouth)
   6.8.2. The official AppImage has no DRM/EGLFS support, so a local build is the only way to draw
   directly on the screen. Two small MoonlightOS patches remove Moonlight's own screens and the mouse
   cursor while a stream starts. Details: [`docs/moonlight-qt-on-debian.md`](docs/moonlight-qt-on-debian.md).
-- Sleep and wake use the controller's USB receiver: it changes its USB ID when the controller is
-  switched on or off, and that wakes the box. Power events go to a Home Assistant webhook, which
+- A session is a systemd target, `moonlightos-session.target`; the picture, the sound and the events belong to it.
+- The controller's USB receiver changes its USB ID when the controller is switched on or off. That starts a session,
+  or wakes the box in `console` mode. Power events go to a Home Assistant webhook, which
   switches the TV and wakes or sleeps the PC.
 
 The phases, acceptance criteria and the list of things that only the real hardware can prove are in
@@ -246,15 +252,17 @@ ansible/
                               moonlightos-maintenance / -pair / -diag helpers, login prompt in
                               maintenance mode, the console: loading screen, start app after boot
                               and wake, menu on request (kiosk-console)
-  roles/power/                wake with the controller (USB root hub wakeup), suspend after the
-                              controller has been off for a while or right away after a Home hold,
-                              power sound on the internal speaker, power events to Home Assistant
-                              and the TV's magic packet (power-notify), suspend when the PC goes to
-                              sleep during a stream (host-sleep)
+  roles/power/                power_mode: the gaming session of always_on, or the suspend of console;
+                              start or wake with the controller; end after the controller has been off
+                              for a while or right away after a Home hold (pad-sleep, pad-guide), and
+                              when the PC goes to sleep during a stream (host-sleep); power sound on
+                              the internal speaker; power events to Home Assistant and the TV's magic
+                              packet (power-notify)
   tests/                      offline tests: renders the templates and checks them (all but moonlight);
-                              power-notify, kiosk-session, kiosk-console, pad-sleep, host-sleep,
+                              power-notify, kiosk-session, kiosk-console, pad-sleep, pad-guide, host-sleep,
                               moonlightos-splash and the Moonlight patches with stubs; which roles each
-                              inventory group gets
+                              inventory group gets. session-container/ runs both modes with a real
+                              systemd in Docker, by hand
 ```
 
 </details>
@@ -288,7 +296,8 @@ The flow and the human review gates are described in [`docs/ai-workflow.md`](doc
 
 ## Not included
 
-- **Waking the box over the network.** The controller or the power button wakes it.
+- **Waking the box over the network.** In `console` mode the controller or the power button wakes it; in
+  `always_on` mode it does not sleep.
 - **The Home Assistant automation itself.** It lives outside this repository; this repository only
   defines the events it receives.
 - **HDR.** The UHD 630 cannot output it; it waits for newer hardware.

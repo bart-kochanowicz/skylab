@@ -1,0 +1,23 @@
+# Managed by Ansible (MoonlightOS), power_mode always_on.
+# Nobody plays: stop Moonlight, remove the boot logo or the last picture, {{ 'switch the display output off' if kiosk_idle_output_off | bool else 'show a black picture' }}
+# (kiosk-console idle). Runs at boot and after every gaming session (OnSuccess= of the target); does nothing
+# while a session is active or about to start.
+#   journalctl -b -t moonlightos-console
+[Unit]
+Description=MoonlightOS: clear the screen, nobody plays
+# After the boot logo is done with its hand-off and moonlightos-cursor.service gave the cursor back.
+After=plymouth-quit.service {{ kiosk_service_name }} systemd-user-sessions.service moonlightos-cursor.service
+# A session that starts meanwhile waits until the screen is clear.
+Before=moonlightos-console.service
+# The login prompt and the pairing need the screen.
+ConditionPathExists=!/etc/moonlightos/maintenance
+ConditionPathExists=!/run/moonlightos/pairing
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/moonlightos/kiosk-console idle --kiosk-unit {{ kiosk_service_name }} --tty /dev/{{ kiosk_tty }}{{ '' if kiosk_idle_output_off | bool else ' --no-output-off' }}
+TimeoutStartSec=60
+SyslogIdentifier=moonlightos-console
+
+[Install]
+WantedBy=multi-user.target
