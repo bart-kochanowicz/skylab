@@ -64,7 +64,7 @@ before [HW] (AC-KIOSK-CONSOLE-WAKE or its always-on counterpart).
 | Scope | `power_mode` (default `console`), which replaces the stopgap `power_always_on`; idle state in the console supervisor; session start on "controller on"; session end from pad sleep, Home hold and a silent PC; `wake` and `sleep` events, the TV packet and sounds bound to the session; suspend refused; power button policy; a limit on how long the loading screen waits (it wakes the PC without end today, and a still logo is bad for an OLED) |
 | Moved out | The hardware watchdog has its own change, `add-hardware-watchdog`, after a freeze on 2026-12-26 (AC-SKY-WATCHDOG) |
 | Non-goals | Any agent software; new event names; detecting that the TV was switched off, apart from measuring whether the machine can see it |
-| Dependencies | S1. `trial-drm-renderer` decided and `start-kiosk-without-network` archived, because S2 edits the same spec and a machine that freezes should not be called always-on |
+| Dependencies | S1. `start-kiosk-without-network` and `keep-client-awake` archived, because S2 edits the same requirements. The renderer is decided (HW-04): the two known freezes came with a different one each |
 | Homelab | None required: same webhook, same events. Later: wording in its runbook |
 | Risks | Regression in the console: the mode is off by default, both modes tested offline. The PC is woken again after its sleep: covered by AC-SKY-IDLE. |
 | Local validation | Render tests for both modes; helper tests with stubs for every transition, including "idle sends no packet" and "a boot sends no event" |

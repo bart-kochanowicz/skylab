@@ -47,8 +47,8 @@ The whole setup lives in this repository as Ansible roles, small helper scripts 
 One playbook run turns a fresh Debian install into the box.
 
 > **Status (2026-12-09):** in daily use on the M720q and an LG TV. Console mode, sleep and wake
-> with the controller and from the PC, and the TV and PC automation all work. The DRM renderer is on
-> a two-week trial. Some acceptance runs have no recorded result yet; see the [HW] register in
+> with the controller and from the PC, and the TV and PC automation all work. Some acceptance runs
+> have no recorded result yet; see the [HW] register in
 > [`docs/implementation-plan.md`](docs/implementation-plan.md).
 
 ## Using it
