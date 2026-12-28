@@ -4,8 +4,8 @@ Dedicated Moonlight client for the living-room TV: Debian 13 on a Lenovo ThinkCe
 Moonlight Qt full screen from boot, operated with an Xbox-compatible controller, streaming from Sunshine.
 
 This plan covers **MoonlightOS**, the gaming subsystem of the Skylab platform: phases 0 to 3 and their
-results. The platform's phases (S1 to S9; always-on operation, AI agents and what follows are planned)
-are in [`roadmap.md`](roadmap.md), and how the parts fit together is in
+results. The platform's phases (S1 to S9), with what is built and what is planned, are in
+[`roadmap.md`](roadmap.md), and how the parts fit together is in
 [`architecture.md`](architecture.md).
 
 Markers used below:
