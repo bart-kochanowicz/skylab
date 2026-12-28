@@ -1,11 +1,16 @@
 # Managed by Ansible (MoonlightOS).
-# Suspend the client when a stream is lost and the Sunshine host then stays silent for
+# {{ 'End the gaming session' if power_always_on_mode | bool else 'Suspend the client' }} when a stream is lost and the Sunshine host then stays silent for
 # {{ power_host_sleep_wait_sec }} s, for example after "Sleep" in Big Picture on the host.
 # Host, kiosk unit and log identifier come from /etc/moonlightos/moonlightos.conf.
 #   journalctl -b -t moonlightos-host-sleep
 [Unit]
-Description=MoonlightOS: suspend when the Sunshine host goes away during a stream
+Description=MoonlightOS: {{ 'end the session' if power_always_on_mode | bool else 'suspend' }} when the Sunshine host goes away during a stream
 After=moonlight-kiosk.service
+{% if power_always_on_mode | bool %}
+PartOf={{ power_session_target }}
+ConditionPathExists=!/etc/moonlightos/maintenance
+ConditionPathExists=!/run/moonlightos/pairing
+{% endif %}
 ConditionPathExists=/etc/moonlightos/moonlightos.conf
 
 [Service]
@@ -16,4 +21,4 @@ RestartSec=5
 SyslogIdentifier=moonlightos-host-sleep
 
 [Install]
-WantedBy=multi-user.target
+WantedBy={{ power_session_target if power_always_on_mode | bool else 'multi-user.target' }}

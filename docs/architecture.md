@@ -6,13 +6,13 @@ the TV.
 
 Today the core, MoonlightOS, the account for agents and T3 Code exist, and the agents are signed in. The
 first task from start to merge is not recorded yet. Everything marked *planned* below is not built yet; the
-phase number (S2, S3, …) points to the [roadmap](roadmap.md). The decisions behind this document, with the
+phase number (S5, S6, …) points to the [roadmap](roadmap.md). The decisions behind this document, with the
 rejected alternatives, are D1 to D12 in the design of the OpenSpec change `evolve-moonlightos-into-skylab`.
 
 | If you want to… | Read |
 | --- | --- |
 | know which part of the machine a role belongs to | [Subsystems](#subsystems) |
-| change when the machine or the console sleeps | [Two lifecycles](#two-lifecycles) |
+| change when the machine sleeps or a gaming session starts and ends, or attach something to a session | [Two lifecycles](#two-lifecycles) |
 | decide whether work belongs here or in the homelab repository | [Ownership](#ownership) |
 | change something that talks to the TV, the PC, Home Assistant or the network | [Integration contracts](#integration-contracts) |
 | move the machine to another network | [Layer 2 dependencies](#layer-2-dependencies) |
@@ -82,38 +82,37 @@ flowchart TB
 
 ## Two lifecycles
 
-**Today there is one lifecycle.** The machine is a console: ending the session suspends it, and
-switching on the controller wakes it. How that works is in the
-[implementation plan](implementation-plan.md) and in the specs `power-control` and `kiosk-session`.
+`power_mode` decides whether the machine and the console live and end together:
 
-`power_always_on: true`, set in the inventory, is a stopgap until S2: the machine never suspends, but
-nothing takes the place of the suspend. The kiosk keeps running and waking the PC, and no `sleep` event
-is sent.
+| | `console` (the role's default) | `always_on` (this site) |
+| --- | --- | --- |
+| Nobody plays any more | the machine suspends | the gaming session ends, the machine stays up |
+| The controller is switched on | the machine wakes | a session starts |
+| A boot | goes on to the start app, or the menu | ends without a picture, unless the controller is on |
+| An SSH login | keeps the machine awake | does not matter to the session |
+| Suspend | as before | refused: the sleep targets are masked |
 
-**Planned (S2):** a setting, `power_mode`, with `console` (today's behaviour, the default) and
-`always_on`. In `always_on` mode the operating system runs until an explicit reboot or power-off, and
-the gaming session comes and goes on top of it.
+What ends playing is the same in both: a Home hold, a controller that stays off while no stream runs, and a PC that
+goes silent during a stream. How that works is in the specs `power-control` and `kiosk-session`; the
+[implementation plan](implementation-plan.md) has the history.
 
-Operating system, planned:
+### The gaming session
 
-```mermaid
-stateDiagram-v2
-  direction LR
-  state "Operating system" as os {
-    [*] --> Booting
-    Booting --> Running
-    Running --> Restarting: explicit reboot
-    Restarting --> Booting
-    Running --> Off: explicit power-off
-  }
-```
+In `always_on` mode "somebody plays" is one systemd target, `moonlightos-session.target`. Whatever has to happen while
+someone plays belongs to it with `PartOf=` and `WantedBy=`:
 
-Gaming session, planned:
+| Unit | At the start | At the end |
+| --- | --- | --- |
+| `moonlightos-console` | loading screen, then the start app | stops, and the kiosk with it |
+| `moonlightos-session-events` | magic packet for the TV, `wake` event | `sleep` event |
+| `moonlightos-session-sound` | sound | sound |
+| `moonlightos-host-sleep` | watches for a PC that goes silent | stops |
+| `moonlightos-idle` (not part of it) | | clears the screen and switches the output off; also after a boot |
 
 ```mermaid
 stateDiagram-v2
   [*] --> Idle: boot
-  Idle --> Preparing: controller switched on
+  Idle --> Preparing: controller on, or a short press of Home
   Preparing --> Connecting: gaming PC answers
   Preparing --> Menu: menu combo
   Connecting --> Streaming: first frame
@@ -121,20 +120,20 @@ stateDiagram-v2
   Connecting --> Menu: second error
   Streaming --> Menu: menu combo
   Streaming --> Ending: Home held, PC silent
-  Preparing --> Ending: controller off for the grace period, Home held
+  Preparing --> Ending: controller off for the grace period, Home held, PC silent for the limit
   Menu --> Ending: controller off for the grace period, Home held
-  Ending --> Idle: kiosk stopped, end event sent, display off
+  Ending --> Idle: kiosk stopped, sleep event sent, output off
 ```
 
-- **Idle** is the state the console does not have today: no kiosk, no boot logo, display output off, no
-  probe of the PC and no Wake-on-LAN.
-- **Preparing** wakes the TV, sends the `wake` event once and shows the loading screen.
-- **Streaming** goes on when the controller is switched off, as today.
-- **Maintenance mode** refuses to start a session.
-
-In `console` mode `Ending` leads to suspend and a resume leads to `Preparing`. The modes differ
-nowhere else. Switching off today's `power_*_sleep_enabled` settings does **not** give an always-on
-machine: without an idle state the console keeps waking the PC.
+- **Idle** is the absence of a session: none of these units runs, so nothing probes or wakes the PC.
+- **Starting twice does nothing.** An active target ignores a start, so there is one `wake` per session. A start while
+  the last session still ends waits for it, so a late `sleep` never follows a newer `wake`.
+- **Maintenance mode and pairing refuse a session.** Each unit of the target carries both conditions itself: systemd
+  starts the units of a target even when a condition on the target fails.
+- **The playbook never starts one.** It restarts the console only while a session is active.
+- **To attach something new** (S5 does), give its unit `PartOf=` and `WantedBy=moonlightos-session.target`, and both
+  conditions. `ansible/tests/render-session.yml` lists the units it checks, and
+  `ansible/tests/session-container/run.sh` runs the whole with a real systemd.
 
 ## Ownership
 
@@ -175,11 +174,11 @@ Rules for every contract:
 | Homelab owns | the webhook, its ID and the automation behind it |
 | Direction and format | Skylab → Home Assistant, HTTPS `POST` with `{"event": "wake"}` or `{"event": "sleep"}` |
 | Inputs | `power_events_url` (secret: it contains the webhook ID), `power_events_on_wake`, `power_events_on_sleep`, `power_events_retry_sec` |
-| When Home Assistant is down | `wake` is retried for `power_events_retry_sec`, `sleep` gets one attempt; the failure is in the journal, and the session and the suspend go on |
+| When Home Assistant is down | `wake` is retried for `power_events_retry_sec`; `sleep` gets one attempt before a suspend or a shutdown, and up to 10 s at the end of a session. The failure is in the journal, and everything else goes on |
 
 The full contract, with TLS, timing and an example automation, is in
 [`home-assistant.md`](home-assistant.md). `wake` and `sleep` describe the console as the home sees it,
-so `always_on` mode *(planned, S2)* keeps both values and sends them for the gaming session.
+so `always_on` mode keeps both values and sends them for the gaming session.
 
 ### Waking the TV
 
@@ -201,7 +200,7 @@ This packet does not leave the machine's network; see [Layer 2 dependencies](#la
 | Homelab owns | firewall rules between the networks, the PC's address and DNS name, a permanent ARP entry on the gateway so that a packet reaches the sleeping PC |
 | Direction and format | Skylab → PC: magic packet to the PC's **address** (UDP 9 and 47998), Moonlight over TCP 47984, 47989, 48010 and UDP 47998 to 48000 |
 | Inputs | `kiosk_start_host`, `kiosk_start_host_mac`, `kiosk_start_app`, `kiosk_sunshine_host` |
-| When the PC does not answer | the loading screen says so after `kiosk_start_host_wait_sec` and keeps waiting; the menu opens on request |
+| When the PC does not answer | the loading screen says so after `kiosk_start_host_wait_sec` and keeps waiting; the menu opens on request. In `always_on` mode the session ends after `kiosk_start_host_limit_sec` |
 
 Sunshine on the PC is set up by hand ([`dual-boot-host.md`](dual-boot-host.md)); neither repository
 manages it.

@@ -46,6 +46,8 @@ boot_splash_retain: true
 # this app after boot and after every resume, once the host answers; the menu comes back when the
 # stream ends. Sunshine's default app list names it "Steam Big Picture".
 kiosk_start_app: Steam Big Picture
+# In always_on mode (below) kiosk_start_on_wake counts at the start of a gaming session, and
+# kiosk_start_on_boot has no effect.
 kiosk_start_on_boot: true
 kiosk_start_on_wake: true
 
@@ -59,11 +61,12 @@ hardware_alsa_hdmi_pcm: "hdmi:CARD=PCH,DEV=0"
 # acceptance runs pass (docs/implementation-plan.md, AC-STREAM-*).
 kiosk_moonlight_bitrate_kbps: 90000
 
-# --- Power: always on ----------------------------------------------------------------
-# true: the client never sleeps, so SSH stays reachable. It overrides power_pad_sleep_enabled,
-# power_guide_sleep_enabled and power_host_sleep_enabled below; set false to get the sleep
-# behaviour they describe back.
-power_always_on: true
+# --- Power: mode ---------------------------------------------------------------------
+# always_on: the machine never suspends. Switching the controller on starts a gaming session, and what
+# "suspends the client" below ends it instead; the SSH guard does not apply then.
+# console: the client suspends when nobody plays, as described below.
+# Needs kiosk_start_host in host_vars. docs/architecture.md, "Two lifecycles".
+power_mode: always_on
 
 # --- Power: sleep and wake with the controller (phase 3) -----------------------------
 # Switching the pad on wakes the client (USB root hub wakeup). Switching it off suspends the
@@ -75,9 +78,10 @@ power_pad_usb_product: "1040"
 power_pad_sleep_grace_sec: 900
 
 # --- Power sound (phase 3) -------------------------------------------------------------------
-# The same short beep on the internal speaker at boot, after resume, before suspend and before
-# power-off; a reboot stays silent. ALC233 Analog = card PCH, device 0 (HW-13).
-power_sound_on_boot: true
+# The same short beep on the internal speaker after resume, before suspend (always_on: when a session
+# starts and ends) and before power-off; a reboot stays silent. No sound at boot: in always_on mode the
+# machine may restart at night. ALC233 Analog = card PCH, device 0 (HW-13).
+power_sound_on_boot: false
 power_sound_on_wake: true
 power_sound_on_sleep: true
 power_sound_on_poweroff: true
@@ -100,7 +104,8 @@ power_host_sleep_wait_sec: 10
 
 # --- Power events to Home Assistant (phase 3) -------------------------------------------------
 # With power_events_url set in host_vars (a secret), the client tells a Home Assistant webhook when
-# it wakes and before it sleeps; with power_events_tv_mac in host_vars it wakes the TV itself.
+# it wakes and before it sleeps (always_on: when a session starts and ends); with power_events_tv_mac in
+# host_vars it wakes the TV itself.
 # Contract and an example automation: docs/home-assistant.md.
 power_events_on_wake: true
 power_events_on_sleep: true

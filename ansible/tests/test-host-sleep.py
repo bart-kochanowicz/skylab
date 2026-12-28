@@ -40,6 +40,7 @@ while IFS='|' read -r delay line; do
 done < '{self.script}'
 exec sleep 600""")
         self.stub("systemctl", f"""echo "systemctl $*" >> '{self.calls}'
+[ -e '{self.path("stop-fails")}' ] && exit 1
 exit 0""")
         self.stub("loginctl", f"""case "$1" in
     list-sessions) [ -e '{self.path("slow-guards")}' ] && sleep 4
@@ -81,10 +82,12 @@ exit 1""")
                       f"MOONLIGHTOS_CONSOLE={1 if console else 0}\n")
         os.replace(self.path("moonlightos.conf.tmp"), self.path("moonlightos.conf"))
 
-    def run_helper(self, host, seconds, wait="2", conf_host=True, console=False):
+    def run_helper(self, host, seconds, wait="2", conf_host=True, console=False, mode="console"):
         self.write_conf(host if conf_host else "", console)
+        with open(self.path("power.conf"), "w", encoding="ascii") as out:
+            out.write(f"# comment\nPOWER_MODE={mode}\nGRACE=900\n")
         argv = [sys.executable, HELPER, "--wait-sec", wait, "--conf", self.path("moonlightos.conf"),
-                "--maintenance-file", self.path("maintenance"), "--port", str(self.port),
+                "--power-conf", self.path("power.conf"), "--maintenance-file", self.path("maintenance"), "--port", str(self.port),
                 "--probe-interval", "0.5", "--journalctl", self.path("journalctl"),
                 "--systemctl", self.path("systemctl"), "--loginctl", self.path("loginctl")]
         proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -204,6 +207,32 @@ exit 1""")
         self.assertTrue(ended, output)
         self.assertEqual(self.systemctl_calls(), [])
         self.assertIn("No Sunshine host is set", output)
+
+    # --- always_on: the gaming session ends, the client stays up --------------------------------
+    END_SESSION = "systemctl --no-block stop moonlightos-session.target"
+
+    def test_always_on_ends_the_session_with_ssh_open(self):
+        open(self.path("ssh"), "w", encoding="ascii").close()
+        self.journal((0.2, "Starting video stream"), (0.3, LOST))
+        output, ended = self.run_helper(GONE, 10, console=True, mode="always_on")
+        self.assertTrue(ended, output)
+        self.assertEqual(self.systemctl_calls(), [self.END_SESSION])
+        self.assertIn("did not answer for 2 s; ending the gaming session.", output)
+
+    def test_always_on_host_that_answers(self):
+        self.listen()
+        self.journal((0.2, LOST))
+        output, ended = self.run_helper(UP, 4, console=True, mode="always_on")
+        self.assertFalse(ended, output)
+        self.assertEqual(self.systemctl_calls(), [])
+
+    def test_always_on_keeps_watching_when_the_end_fails(self):
+        open(self.path("stop-fails"), "w", encoding="ascii").close()
+        self.journal((0.2, LOST))
+        output, ended = self.run_helper(GONE, 8, console=True, mode="always_on")
+        self.assertFalse(ended, output)
+        self.assertEqual(self.systemctl_calls(), [self.END_SESSION])
+        self.assertIn("Ending the gaming session failed", output)
 
 
 if __name__ == "__main__":

@@ -205,26 +205,114 @@ class PowerNotifyTest(unittest.TestCase):
         self.assertEqual(server.requests, [])
         self.assertIn("no network link", result.stderr)
 
-    def test_sleep_skipped_while_a_reboot_is_queued(self):
-        server = self.start_receiver([200])
+    # --- --on-stop: the helper stays and sends the sleep event on SIGTERM -----------------------
+    def stop(self, on_stop, *events, state="running", jobs="", maintenance=False, until=None, url=True, after=0.7):
+        """Start the helper, wait for `until` (or `after` seconds), stop it as systemd would; returns the result."""
         stub = os.path.join(self.tmp.name, "systemctl")
         with open(stub, "w", encoding="ascii") as out:
-            out.write("#!/bin/sh\necho '1203 reboot.target start waiting'\n"
-                      "echo '1250 systemd-reboot.service start waiting'\n")
+            out.write(f"#!/bin/sh\n[ \"$1\" = is-system-running ] && echo '{state}'\n"
+                      f"[ \"$1\" = list-jobs ] && echo '{jobs}'\nexit 1\n")
         os.chmod(stub, 0o755)
-        result = self.run_helper("sleep", "--unless-reboot", "--systemctl", stub)
+        flag = os.path.join(self.tmp.name, "maintenance")
+        if maintenance:
+            open(flag, "w", encoding="ascii").close()
+        argv = [sys.executable, HELPER, "--route-file", self.route_file, "--net-dir", self.net_dir,
+                "--systemctl", stub, "--maintenance-file", flag, "--on-stop", on_stop]
+        env = {k: v for k, v in os.environ.items() if k != "CREDENTIALS_DIRECTORY"}
+        if url:  # as from LoadCredential=
+            env["CREDENTIALS_DIRECTORY"] = self.tmp.name
+        proc = subprocess.Popen(argv + list(events), stderr=subprocess.PIPE, text=True, env=env)
+        deadline = time.monotonic() + 10
+        while until and not until() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        time.sleep(after)
+        self.assertIsNone(proc.poll(), "the helper did not stay")
+        started = time.monotonic()
+        proc.terminate()
+        _, stderr = proc.communicate(timeout=30)
+        self.assertEqual(proc.returncode, 0, stderr)
+        return subprocess.CompletedProcess(argv, 0, "", stderr), time.monotonic() - started
+
+    def received(self, server):
+        return [json.loads(request["body"])["event"] for request in server.requests]
+
+    def test_session_sends_wake_then_sleep(self):
+        server = self.start_receiver([200])
+        self.stop("session", "wake", until=lambda: server.requests)
+        self.assertEqual(self.received(server), ["wake", "sleep"])
+        self.check_request(server.requests[1], "sleep")
+
+    def test_session_end_stops_the_wake_retries(self):
+        server = self.start_receiver([500, 200])
+        self.stop("session", "wake", until=lambda: server.requests)
+        self.assertEqual(self.received(server), ["wake", "sleep"])
+
+    def test_session_end_while_waiting_for_the_link(self):
+        server = self.start_receiver([200])
+        self.set_link(route=False, carrier=False)
+        self.stop("session", "wake")
+        self.assertEqual(self.received(server), ["sleep"])
+
+    def test_session_end_without_start_events(self):
+        server = self.start_receiver([200])
+        self.stop("session")
+        self.assertEqual(self.received(server), ["sleep"])
+
+    def test_session_end_is_retried(self):
+        server = self.start_receiver([500, 500, 200])
+        result, _ = self.stop("session", state="degraded")
+        self.assertEqual(self.received(server), ["sleep"] * 3)
+        self.assertIn("attempt 3", result.stderr)
+
+    def test_session_end_gives_up_after_10_s(self):
+        server = self.start_receiver([500])
+        result, elapsed = self.stop("session")
+        self.assertGreaterEqual(len(server.requests), 5)
+        self.assertGreater(elapsed, 7)
+        self.assertLess(elapsed, 11)
+        self.assertIn("giving up", result.stderr)
+
+    def test_session_end_gets_one_attempt_during_a_shutdown(self):
+        server = self.start_receiver([500])
+        _, elapsed = self.stop("session", state="stopping")
+        self.assertEqual(len(server.requests), 1)
+        self.assertLess(elapsed, 3)
+
+    def test_session_end_gets_one_attempt_when_systemd_does_not_answer(self):
+        server = self.start_receiver([500])
+        self.stop("session", state="unknown")
+        self.assertEqual(len(server.requests), 1)
+
+    def test_session_end_by_maintenance_mode_sends_nothing(self):
+        server = self.start_receiver([200])
+        result, _ = self.stop("session", maintenance=True)
+        self.assertEqual(server.requests, [])
+        self.assertIn("maintenance mode is on", result.stderr)
+
+    def test_session_end_without_a_url(self):
+        result, _ = self.stop("session", url=False)
+        self.assertIn("sleep: no power event URL configured", result.stderr)
+
+    def test_power_off_sends_sleep_once(self):
+        server = self.start_receiver([500])
+        self.stop("power-off", state="stopping", jobs="1203 poweroff.target start waiting")
+        self.assertEqual(self.received(server), ["sleep"])
+
+    def test_reboot_sends_nothing(self):
+        server = self.start_receiver([200])
+        result, _ = self.stop("power-off", state="stopping", jobs="1203 reboot.target start waiting")
         self.assertEqual(server.requests, [])
         self.assertIn("a reboot is queued", result.stderr)
 
-    def test_sleep_sent_at_power_off(self):
+    def test_restart_of_the_boot_unit_sends_nothing(self):
         server = self.start_receiver([200])
-        stub = os.path.join(self.tmp.name, "systemctl")
-        with open(stub, "w", encoding="ascii") as out:
-            out.write("#!/bin/sh\necho '1203 poweroff.target start waiting'\n")
-        os.chmod(stub, 0o755)
-        self.run_helper("sleep", "--unless-reboot", "--systemctl", stub)
-        self.assertEqual(len(server.requests), 1)
-        self.check_request(server.requests[0], "sleep")
+        result, _ = self.stop("power-off")
+        self.assertEqual(server.requests, [])
+        self.assertIn("not shutting down", result.stderr)
+
+    def test_without_events_and_on_stop_it_refuses(self):
+        self.assertEqual(self.run_helper().returncode, 2)
+        self.assertEqual(self.run_helper("nap").returncode, 2)
 
     # --- magic packet -----------------------------------------------------------------------
     def check_tv(self, mac):

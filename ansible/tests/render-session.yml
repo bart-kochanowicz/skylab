@@ -1,0 +1,85 @@
+---
+# Included by render-case.yml for the always_on cases. The conditions on the target do not hold its services
+# back, so the last task looks for them in every service.
+- name: Check the gaming session ({{ render_case.name }})
+  vars:
+    case_dir: "{{ render_root ~ '/' ~ render_case.name }}"
+    all_on: "{{ render_case.name == 'always-on' }}"
+    target: moonlightos-session.target
+    console: "{{ lookup('file', case_dir ~ '/moonlightos-console.service') }}"
+    idle: "{{ lookup('file', case_dir ~ '/moonlightos-idle.service') }}"
+    events: "{{ lookup('file', case_dir ~ '/moonlightos-session-events.service') }}"
+    sound: "{{ lookup('file', case_dir ~ '/moonlightos-session-sound.service') }}"
+    session: "{{ lookup('file', case_dir ~ '/moonlightos-session.target') }}"
+    rule: "{{ lookup('file', case_dir ~ '/session.rules') }}"
+    sleep_sound: "{{ lookup('file', case_dir ~ '/moonlightos-sleep-sound.service') }}"
+    logind: "{{ lookup('file', playbook_dir ~ '/../roles/power/files/90-moonlightos-always-on.conf') }}"
+    wanted: "{{ power_optional_units | selectattr('wanted') | map(attribute='unit') | sort }}"
+    helper: /usr/local/libexec/moonlightos/power-notify
+    aplay: /usr/bin/aplay -q -D plughw:CARD=PCH,DEV=0 /usr/local/share/moonlightos/sounds/power.wav
+  ansible.builtin.assert:
+    that:
+      # The units of the mode, and nothing for boot, resume or suspend.
+      - kiosk_console_units == ['moonlightos-console.service', 'moonlightos-idle.service']
+      - kiosk_console_units_unwanted | sort == ['moonlightos-console-resume.service', 'moonlightos-console-sleep.service']
+      - >-
+        wanted == (['moonlightos-host-sleep.service', 'moonlightos-session-events.service', 'moonlightos-session-sound.service',
+        'moonlightos-sleep-sound.service'] if all_on else ['moonlightos-session-sound.service'])
+      - session is search('(?m)^OnSuccess=moonlightos-idle.service$')
+      - "'POWER_MODE=always_on' in rendered_power_conf.splitlines()"
+      - ('PAD_SLEEP=' ~ ('1' if all_on else '0')) in rendered_power_conf.splitlines()
+      - ('User=' ~ power_events_user) in events.splitlines()
+      # Start: the pad's "on" ID, when it appears and on no later event; a short press of Home.
+      - rule is search('(?m)^ACTION!="remove", SUBSYSTEM=="usb", ENV\{DEVTYPE\}=="usb_device", .*, TAG\+="systemd"$')
+      - rule is search('(?m)^ACTION=="add", SUBSYSTEM=="usb", ENV\{DEVTYPE\}=="usb_device", .*, ENV\{SYSTEMD_WANTS\}')
+      - rule | regex_findall('SYSTEMD_WANTS') | length == 1
+      - ('ATTR{idVendor}=="' ~ power_pad_usb_vendor | lower ~ '", ATTR{idProduct}=="' ~ power_pad_usb_product | lower ~ '"') in rule
+      - ('ENV{SYSTEMD_WANTS}+="' ~ target ~ '"') in rule
+      - power_guide_watch_wanted | bool
+      - rendered_guide_unit is search('--hold 3' ~ ('' if all_on else ' --no-request') ~ ' --session ' ~ target ~ '\n')
+      # End.
+      - (power_pad_rule_wanted | bool) == all_on
+      # The console: one session, with the limit; start_on_boot has no say.
+      - (' --session --host-limit-sec ' ~ kiosk_start_host_limit_sec) in console
+      - "'--no-start-on-boot' not in console"
+      - ('--no-start-on-wake' in console) == (not all_on)
+      - kiosk_start_enabled | bool
+      - "'MOONLIGHTOS_CONSOLE=1' in rendered_env.splitlines()"
+      # Idle: at boot and after a session, before the console, and never in the way of a login prompt.
+      - idle is search('(?m)^Before=moonlightos-console.service$')
+      - idle is search('(?m)^After=plymouth-quit.service .*moonlightos-cursor.service$')
+      - idle is search('(?m)^WantedBy=multi-user.target$')
+      - ('--no-output-off' in idle) == (not all_on)
+      # Events: the helper stays and sends the sleep event itself (ExecStop= gets no credentials); no URL in the unit.
+      - not all_on or events is search('(?m)^ExecStart=-' ~ helper ~ ' --on-stop session --tv-mac 02:00:00:00:00:01 --retry-sec 60 tv wake$')
+      - events is not search('(?m)^ExecStop=')
+      - events is search('(?m)^RemainAfterExit=yes$')
+      - events is search('(?m)^After=network.target network-online.target dbus.service$')
+      - events is search('(?m)^DynamicUser=yes$')
+      - "'render-test-id' not in events"
+      # Sound: at the start and the end; a power-off plays its own, once.
+      - sound is search('(?m)^RemainAfterExit=yes$')
+      - (('ExecStart=-' ~ aplay) in sound) == all_on
+      - all_on or ('ExecStop=-' ~ aplay) in sound
+      - not all_on or sound is search('(?m)^ExecStop=-/bin/sh -c .*\(poweroff\|halt\)\[\.\]target.* exec /usr/bin/aplay ')
+      - sound is not search('(^|[^%])%([^%]|$)', multiline=True)
+      - "'WantedBy=sleep.target' not in sleep_sound"
+      - logind is search('(?m)^HandlePowerKey=ignore$')
+    quiet: true
+
+- name: Check that every service belongs to the session and holds itself back ({{ render_case.name }})
+  vars:
+    unit: "{{ lookup('file', render_root ~ '/' ~ render_case.name ~ '/' ~ item ~ '.service').splitlines() }}"
+  ansible.builtin.assert:
+    that:
+      - "'PartOf=moonlightos-session.target' in unit"
+      - "'WantedBy=moonlightos-session.target' in unit"
+      - "'WantedBy=multi-user.target' not in unit"
+      - "'ConditionPathExists=!/etc/moonlightos/maintenance' in unit"
+      - "'ConditionPathExists=!/run/moonlightos/pairing' in unit"
+    quiet: true
+  loop:
+    - moonlightos-console
+    - moonlightos-session-events
+    - moonlightos-session-sound
+    - moonlightos-host-sleep

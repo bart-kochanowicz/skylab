@@ -3,7 +3,9 @@
 
     kiosk-console run --host HOST --wait-sec N --kiosk-unit UNIT [--mac MAC] [--pad VVVV:PPPP]
                       [--restart-sec N] [--no-start-on-boot] [--no-start-on-wake]
+                      [--session] [--host-limit-sec N]
     kiosk-console sleep --kiosk-unit UNIT
+    kiosk-console idle --kiosk-unit UNIT [--tty DEVICE] [--no-output-off]
 
 "run" is moonlightos-console.service. It starts in one of three states:
   loading  The kiosk is stopped and Plymouth shows the logo with its loader (moonlightos-splash).
@@ -22,6 +24,15 @@ After a resume (moonlightos-console-resume.service starts it again), or at boot,
 loading, or in menu when the start app is off for that case. In maintenance mode it quits Plymouth
 and exits. If the kiosk unit fails (its start limit), it leaves the TV to the login prompt.
 
+With --session (power_mode always_on) it runs from the start to the end of a gaming session
+(moonlightos-session.target): it switches the display output on, starts as after a resume, and after
+--host-limit-sec of one wait on the loading screen (0: no limit) it ends the session. When it is stopped it
+just ends; "idle" cleans up.
+
+"idle" is moonlightos-idle.service, at boot and after every session: nobody plays. It stops the supervisor
+and the kiosk, removes the logo, and switches the display output off (--no-output-off: a black picture). It
+does nothing while a session is active or about to start.
+
 "sleep" is moonlightos-console-sleep.service, before every suspend. It stops this supervisor and
 the kiosk (which ends a stream), and shows the loading screen, so the TV shows it right after the
 wake.
@@ -32,6 +43,7 @@ Standard library only. The options after "testing" only exist for ansible/tests/
 
 import argparse
 import errno
+import fcntl
 import glob
 import os
 import re
@@ -47,6 +59,9 @@ WOL_INTERVAL_SEC = 5
 PROBE_INTERVAL_SEC = 1
 TICK_SEC = 0.25
 HOST_ENDS_WINDOW_SEC = 120
+SESSION_TARGET = "moonlightos-session.target"
+KDSETMODE, KD_TEXT = 0x4B3A, 0  # linux/kd.h
+FB_UNBLANK, FB_POWERDOWN = "0", "4"  # linux/fb.h: output on, display's power saving on
 MESSAGE = "The PC is not answering. Press Start+Select+LB+RB for the menu."
 MAC_RE = re.compile(r"^([0-9A-Fa-f]{2})([:-][0-9A-Fa-f]{2}){5}$")
 PAD_RE = re.compile(r"^[0-9A-Fa-f]{4}:[0-9A-Fa-f]{4}$")
@@ -106,6 +121,34 @@ class Console:
                 param.write("0\n")
         except OSError as err:
             log(f"Cannot hide the text cursor: {err}")
+
+    def set_output(self, blank):
+        """Switch the display output on or off through the text console's framebuffer. A key on a
+        connected keyboard switches it on again; Plymouth and Moonlight set the mode themselves."""
+        try:
+            with open(self.args.fb_blank, "w", encoding="ascii") as param:
+                param.write(f"{blank}\n")
+        except OSError as err:
+            log(f"Cannot switch the display output {'on' if blank == FB_UNBLANK else 'off'}: {err}")
+
+    def clear_tty(self):
+        """Back to an empty text screen: Plymouth and Moonlight can leave the terminal in graphics
+        mode with their last picture on it."""
+        try:
+            with open(self.args.tty, "wb", buffering=0) as tty:
+                try:
+                    fcntl.ioctl(tty, KDSETMODE, KD_TEXT)
+                except OSError as err:
+                    log(f"Cannot set {self.args.tty} to text mode: {err}")
+                tty.write(b"\033[H\033[2J\033[?25l")
+        except OSError as err:
+            log(f"Cannot clear {self.args.tty}: {err}")
+
+    def session_wanted(self):
+        """True while a gaming session is active or waits for its start (then the target has a job)."""
+        state = run([self.args.systemctl, "show", "-p", "ActiveState,Job", SESSION_TARGET], timeout=10).stdout
+        values = dict(line.split("=", 1) for line in state.splitlines() if "=" in line)
+        return values.get("ActiveState") == "active" or values.get("Job", "") not in ("", "0")
 
     def splash(self, *command):
         """moonlightos-splash; without it (boot_splash_enabled: false) the screen stays black."""
@@ -243,7 +286,8 @@ class Pad:
 
 # --- States ---------------------------------------------------------------------------------------
 def loading(console, args):
-    """Loading screen until the host answers ("stream") or the combo is pressed ("menu")."""
+    """Loading screen until the host answers ("stream"), the combo is pressed ("menu"), or the limit
+    for a gaming session is over ("limit")."""
     remove(console.mode)
     console.stop_kiosk()
     console.splash("show")
@@ -270,6 +314,8 @@ def loading(console, args):
                 if address and answers(address, args.port):
                     log(f"{args.host} answers after {time.monotonic() - started:.1f} s.")
                     return "stream"
+            if args.session and args.host_limit_sec and now - started >= args.host_limit_sec:
+                return "limit"
             if not message_shown and now - started >= args.wait_sec:
                 log(f"{args.host} did not answer within {args.wait_sec:g} s; showing the message "
                     "and still waiting.")
@@ -338,12 +384,16 @@ def run_console(args):
         console.splash("quit")
         return 0
     console.hide_cursor()
+    if args.session:
+        console.set_output(FB_UNBLANK)
+        # Somebody asked for a new session: the kiosk's start limit counts from here.
+        run([args.systemctl, "reset-failed", args.kiosk_unit], timeout=10)
     # A kiosk left running (the supervisor restarted to apply new settings) is restarted too:
     # "systemctl start" would not touch it.
     console.stop_kiosk()
-    start_app = args.start_on_wake if resumed else args.start_on_boot
+    start_app = args.start_on_wake if resumed or args.session else args.start_on_boot
     current = "loading" if start_app else "menu"
-    log(f"{'Resumed' if resumed else 'Started'}: " + ("loading screen and start app." if start_app else "menu."))
+    log(f"{'Gaming session' if args.session else 'Resumed' if resumed else 'Started'}: " + ("loading screen and start app." if start_app else "menu."))
     state = {"errors": 0, "host_end": None}
     while True:
         if current == "loading":
@@ -352,6 +402,13 @@ def run_console(args):
             current = stream(console, state)
         elif current in ("menu", "menu-running"):
             current = menu(console, args, running=current == "menu-running")
+        elif current == "limit":
+            log(f"{args.host} did not answer for {args.host_limit_sec:g} s; ending the gaming session.")
+            # --no-block: this supervisor belongs to the session. moonlightos-idle.service clears the screen.
+            result = run([args.systemctl, "--no-block", "stop", SESSION_TARGET])
+            if result.returncode != 0:
+                log(f"Ending the gaming session failed: {result.stderr.strip()}")
+            return 0
         elif current == "maintenance":
             log("Maintenance mode is on; stopping.")
             console.splash("quit")
@@ -377,6 +434,22 @@ def prepare_sleep(args):
     return 0
 
 
+def go_idle(args):
+    console = Console(args)
+    if console.session_wanted():
+        log("A gaming session is active or starting; leaving the screen to it.")
+        return 0
+    run([args.systemctl, "stop", args.console_unit], timeout=60)
+    remove(console.mode)  # first: without it the kiosk unit refuses a start that is still queued
+    run([args.systemctl, "stop", args.kiosk_unit], timeout=60)
+    console.splash("quit")
+    console.hide_cursor()
+    console.clear_tty()
+    console.set_output(FB_POWERDOWN if args.output_off else FB_UNBLANK)
+    log("No gaming session: the screen is " + ("off." if args.output_off else "black."))
+    return 0
+
+
 def mac_address(value):
     if value and not MAC_RE.match(value):
         raise argparse.ArgumentTypeError("expected six hex byte pairs separated by ':' or '-'")
@@ -391,7 +464,7 @@ def pad_id(value):
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description="Console supervisor for the MoonlightOS kiosk.")
-    parser.add_argument("command", choices=("run", "sleep"))
+    parser.add_argument("command", choices=("run", "sleep", "idle"))
     parser.add_argument("--host", default="")
     parser.add_argument("--mac", type=mac_address, default="")
     parser.add_argument("--wait-sec", type=float, default=90.0)
@@ -401,6 +474,12 @@ def parse_args(argv):
     parser.add_argument("--restart-sec", type=float, default=2.0)
     parser.add_argument("--no-start-on-boot", dest="start_on_boot", action="store_false")
     parser.add_argument("--no-start-on-wake", dest="start_on_wake", action="store_false")
+    parser.add_argument("--session", action="store_true", help="run for one gaming session")
+    parser.add_argument("--host-limit-sec", type=float, default=0.0,
+                        help="with --session: end it after this long on the loading screen (0: never)")
+    parser.add_argument("--tty", default="/dev/tty1", help="the kiosk's terminal")
+    parser.add_argument("--no-output-off", dest="output_off", action="store_false",
+                        help="idle: show a black picture instead of switching the output off")
     testing = parser.add_argument_group("testing")
     testing.add_argument("--run-dir", default="/run/moonlightos/kiosk", help=argparse.SUPPRESS)
     testing.add_argument("--maintenance-file", default="/etc/moonlightos/maintenance", help=argparse.SUPPRESS)
@@ -415,6 +494,7 @@ def parse_args(argv):
     testing.add_argument("--dev-input-dir", default="/dev/input", help=argparse.SUPPRESS)
     testing.add_argument("--cursor-param", default="/sys/module/vt/parameters/global_cursor_default",
                          help=argparse.SUPPRESS)
+    testing.add_argument("--fb-blank", default="/sys/class/graphics/fb0/blank", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.command == "run" and not args.host:
         parser.error("run needs --host")
@@ -425,6 +505,8 @@ def main(argv):
     args = parse_args(argv)
     if args.command == "sleep":
         return prepare_sleep(args)
+    if args.command == "idle":
+        return go_idle(args)
     return run_console(args)
 
 

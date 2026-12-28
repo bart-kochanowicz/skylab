@@ -33,6 +33,11 @@
     kiosk_sunshine_host: "{{ render_case.kiosk_sunshine_host | default('') }}"
     power_host_sleep_enabled: "{{ render_case.power_host_sleep_enabled | default(true) }}"
     power_host_sleep_wait_sec: "{{ render_case.power_host_sleep_wait_sec | default(30) }}"
+    power_mode: "{{ render_case.power_mode | default('console') }}"
+    power_pad_sleep_enabled: "{{ render_case.power_pad_sleep_enabled | default(true) }}"
+    power_guide_sleep_enabled: "{{ render_case.power_guide_sleep_enabled | default(true) }}"
+    kiosk_start_host_limit_sec: "{{ render_case.kiosk_start_host_limit_sec | default(600) }}"
+    kiosk_idle_output_off: "{{ render_case.kiosk_idle_output_off | default(true) }}"
 
 - name: Check kiosk settings with the role's asserts ({{ render_case.name }})
   ansible.builtin.include_tasks: "{{ playbook_dir }}/../roles/kiosk/tasks/validate.yml"
@@ -77,6 +82,11 @@
     - { role: power, src: moonlightos-power-events-resume.service.j2, dest: moonlightos-power-events-resume.service }
     - { role: power, src: moonlightos-power-events-suspend.service.j2, dest: moonlightos-power-events-suspend.service }
     - { role: power, src: moonlightos-host-sleep.service.j2, dest: moonlightos-host-sleep.service }
+    - { role: kiosk, src: moonlightos-idle.service.j2, dest: moonlightos-idle.service }
+    - { role: power, src: moonlightos-session.target.j2, dest: moonlightos-session.target }
+    - { role: power, src: moonlightos-session-events.service.j2, dest: moonlightos-session-events.service }
+    - { role: power, src: moonlightos-session-sound.service.j2, dest: moonlightos-session-sound.service }
+    - { role: power, src: 93-moonlightos-session.rules.j2, dest: session.rules }
   loop_control:
     label: "{{ item.dest }}"
 
@@ -130,7 +140,30 @@
       - "'SyslogIdentifier=moonlightos-pad-sleep' in rendered_pad_unit"
     quiet: true
 
+- name: Check what differs in always_on mode ({{ render_case.name }})
+  ansible.builtin.include_tasks: render-session.yml
+  when: power_mode == 'always_on'
+
+- name: Check that console mode installs nothing of the session ({{ render_case.name }})
+  vars:
+    wanted: "{{ power_optional_units | items2dict(key_name='unit', value_name='wanted') }}"
+  ansible.builtin.assert:
+    that:
+      - not (wanted['moonlightos-session-events.service'] | bool)
+      - not (wanted['moonlightos-session-sound.service'] | bool)
+      - "'moonlightos-idle.service' not in kiosk_console_units"
+      - (kiosk_console_units | length) == (3 if kiosk_start_enabled | bool else 0)
+      - (kiosk_console_units + kiosk_console_units_unwanted) | sort | unique | length == 4
+      - "'POWER_MODE=console' in rendered_power_conf.splitlines()"
+      - "'--session' not in rendered_guide_unit"
+      - "'--no-request' not in rendered_guide_unit"
+      - "'PartOf=' not in lookup('file', render_root ~ '/' ~ render_case.name ~ '/moonlightos-console.service')"
+      - "'PartOf=' not in lookup('file', render_root ~ '/' ~ render_case.name ~ '/moonlightos-host-sleep.service')"
+    quiet: true
+  when: power_mode == 'console'
+
 - name: Check the rendered console units ({{ render_case.name }})
+  when: power_mode == 'console'
   vars:
     case_dir: "{{ render_root ~ '/' ~ render_case.name }}"
     console_unit: "{{ lookup('file', case_dir ~ '/moonlightos-console.service').splitlines() }}"
@@ -189,6 +222,7 @@
     quiet: true
 
 - name: Check rendered power sound units ({{ render_case.name }})
+  when: power_mode == 'console'
   vars:
     play_line: ExecStart=/usr/bin/aplay -q -D plughw:CARD=PCH,DEV=0 /usr/local/share/moonlightos/sounds/power.wav
     sleep_targets: suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
@@ -234,13 +268,14 @@
       - "'SUBSYSTEM==\"input\"' in rendered_guide_rule"
       - "'ENV{SYSTEMD_WANTS}+=\"moonlightos-pad-guide@%k.service\"' in rendered_guide_rule"
       - "'BindsTo=dev-input-%i.device' in rendered_guide_unit.splitlines()"
-      - ('ExecStart=/usr/local/libexec/moonlightos/pad-guide /dev/input/%I --hold ' ~ power_guide_hold_sec) in rendered_guide_unit.splitlines()
+      - rendered_guide_unit is search('(?m)^ExecStart=/usr/local/libexec/moonlightos/pad-guide /dev/input/%I --hold ' ~ power_guide_hold_sec ~ '( |$)')
       - "'DeviceAllow=/dev/input/%I r' in rendered_guide_unit.splitlines()"
       - "'SyslogIdentifier=moonlightos-pad-guide' in rendered_guide_unit.splitlines()"
       - "'systemctl' not in rendered_guide_unit"
     quiet: true
 
 - name: Check the rendered host-away sleep unit ({{ render_case.name }})
+  when: power_mode == 'console'
   vars:
     host_unit: "{{ lookup('file', render_root ~ '/' ~ render_case.name ~ '/moonlightos-host-sleep.service').splitlines() }}"
     wanted: "{{ power_optional_units | items2dict(key_name='unit', value_name='wanted') }}"
@@ -259,6 +294,7 @@
     quiet: true
 
 - name: Check rendered power event units ({{ render_case.name }})
+  when: power_mode == 'console'
   vars:
     case_dir: "{{ render_root }}/{{ render_case.name }}"
     ev_boot: "{{ lookup('file', case_dir ~ '/moonlightos-power-events.service') }}"
@@ -282,13 +318,15 @@
       # What they run: tv only with a MAC, wake only with the URL.
       - expect_start | length == 0 or ev_resume.splitlines() | select('match', start_re) | list | length == 1
       - expect_start | length == 0 or ev_boot.splitlines() | select('match', start_re) | list | length == 1
-      - expect_start | length > 0 or 'ExecStart=/usr/bin/true' in ev_boot.splitlines()
+      - expect_start | length > 0 or not expect_sleep or ('ExecStart=-' ~ helper ~ ' --on-stop power-off') in ev_boot.splitlines()
       - ('--tv-mac ' ~ power_events_tv_mac) in ev_resume or 'tv' not in expect_start
       - ('--retry-sec' in ev_resume) == ('wake' in expect_start)
       - (credential in ev_resume.splitlines()) == ('wake' in expect_start)
       - (credential in ev_boot.splitlines()) == ('wake' in expect_start or expect_sleep)
       - credential in ev_suspend.splitlines()
-      - (('ExecStop=-' ~ helper ~ ' --unless-reboot sleep') in ev_boot.splitlines()) == expect_sleep
+      # The power-off event comes from the main process: commands of ExecStop= get no credentials.
+      - (('ExecStart=-' ~ helper ~ ' --on-stop power-off') in ev_boot) == expect_sleep
+      - ev_all is not search('(?m)^ExecStop=')
       - ev_suspend.splitlines() | select('match', '^ExecStart=-' ~ helper ~ ' sleep$') | list | length == 1
       # The URL never ends up in a unit (it is a credential).
       - power_events_url == '' or power_events_url not in ev_all
@@ -315,6 +353,8 @@
       - "'Before=sleep.target' in ev_suspend.splitlines()"
       - "'moonlightos-power-events-resume' not in ev_suspend"
       - "'WantedBy=sleep.target' in ev_suspend.splitlines()"
+      # A real account: it asks systemd over D-Bus whether the machine shuts down.
+      - ('User=' ~ power_events_user) in ev_boot.splitlines()
       # Sandboxing and logs, in all three.
       - ev_all.splitlines() | select('equalto', 'DynamicUser=yes') | list | length == 3
       - ev_all.splitlines() | select('equalto', 'SyslogIdentifier=moonlightos-power-events') | list | length == 3

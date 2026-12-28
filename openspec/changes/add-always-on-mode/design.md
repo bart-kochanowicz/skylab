@@ -26,6 +26,15 @@ Checked for this design on 2026-12-28 with systemd 257 (Debian 13) in a containe
 | `ConditionPathExists=` on the target alone | **not enough:** the target is skipped, its services start anyway |
 | `systemctl start` from the sandbox of `pad-guide` | works |
 
+Found while building it, in the same container with both real roles. None of it has to do with the new mode, all
+of it is in the code that runs today, and this change fixes it:
+
+| Finding | Consequence in `console` mode |
+| --- | --- |
+| Commands of `ExecStop=` cannot read a credential of their unit; only the main process can | the `sleep` event at a power-off finds no URL and is never sent |
+| D-Bus closes the connection of a `DynamicUser=` account: systemd starts `dbus.service` with `SYSTEMD_NSS_DYNAMIC_BYPASS=1`, so the bus cannot look that account up | `systemctl` in the event units gets no answer, and they cannot tell a session's end from a shutdown or a reboot from a power-off |
+| The start app's output goes through `tee`, so the journal files it under `tee`'s process | `pad-sleep` does not see that stream: 15 minutes after the controller goes off, the client suspends in the middle of it |
+
 ## Goals / Non-Goals
 
 **Goals:**
@@ -49,15 +58,20 @@ Checked for this design on 2026-12-28 with systemd 257 (Debian 13) in a containe
 | Service | At the start | At the end |
 | --- | --- | --- |
 | `moonlightos-console` | loading screen, then the start app | stops the kiosk and Plymouth, switches the picture off |
-| `moonlightos-power-events` | TV packet, `wake` | `sleep` |
+| `moonlightos-session-events` | TV packet, `wake` | `sleep` |
 | `moonlightos-session-sound` | sound | sound |
 | `moonlightos-host-sleep` | watches the stream | stops |
+
+The event unit has a name of its own. A `moonlightos-power-events` that is still active from the boot in the other
+mode would otherwise swallow the first session's start.
 
 Idle is the absence of all that: the target is inactive. "One event per session", "a newer event cancels an older
 one" and "a late `sleep` never follows a newer `wake`" follow from systemd's rules (table above) instead of code.
 
 Every one of these services carries `ConditionPathExists=!/etc/moonlightos/maintenance` itself, because the
-condition on the target does not hold them back. A render test checks that no service of the target lacks it.
+condition on the target does not hold them back. The same goes for `/run/moonlightos/pairing`, which exists while
+`moonlightos-pair` owns the screen: a controller switched on then starts nothing. A render test checks that no
+service of the target lacks it.
 
 - Rejected: an `idle` state inside `kiosk-console`, as the roadmap sketched. The supervisor would have to watch
   for the controller, and tell events and sounds about every transition. A bug there could wake the PC at night; a
@@ -67,10 +81,11 @@ condition on the target does not hold them back. A render test checks that no se
 
 ### 2. Start: the controller is on
 
-udev starts the target when the USB ID of a switched-on controller appears. A short press of Home does the same
-through `pad-guide`, which already watches that button: it covers the case that the PC was put to sleep and the
-controller stayed on. During a session a short press changes nothing, because the target is already active. It also brings the console back
-after it gave up with a login prompt.
+udev starts the target when the USB ID of a switched-on controller appears, on the `add` event only: systemd acts on
+every event that names a wanted unit, so any `udevadm trigger` would start a session while the controller is just on
+(seen in the container). A short press of Home does the same through `pad-guide`, which already watches that button:
+it covers the case that the PC was put to sleep and the controller stayed on. During a session a short press changes
+nothing, because the target is already active. It also brings the console back after it gave up with a login prompt.
 
 At a boot with the controller already on, the ID appears as well and a session starts. That is wanted: somebody is
 holding a controller, for instance after a reset during a game. A boot with the controller off stays quiet. This
@@ -99,25 +114,34 @@ keep their names: renaming them would touch the inventory for no new behaviour.
 
 Stopping the target is requested with `--no-block`, since `host-sleep` and the console belong to it.
 
+Whether a stream runs is read from the kiosk's log by its identifier, not by Moonlight's process: the newest line
+about a stream or about a start of Moonlight decides.
+
 ### 4. The console ends cleanly and gives up waiting
 
-- On `SIGTERM`, `kiosk-console` stops the kiosk, quits Plymouth and switches the picture off. If the whole system is
-  shutting down it only exits.
+- The screen is cleared in one place, `moonlightos-idle.service`: it quits Plymouth and switches the picture off. It
+  runs once at the end of a boot, and after every session through `OnSuccess=` of the target, so also when the console
+  crashed before. It does nothing if a new session already waits, or in maintenance mode. The console itself needs
+  no code for its end; `PartOf=` stops it and the kiosk.
 - `kiosk_start_host_limit_sec: 600` limits one wait on the loading screen. Then the console ends the session. `0` means
   no limit. In `console` mode the setting has no effect: the wait there ends with the controller's grace period.
-- At boot in `always_on` mode, a small one-shot service quits the boot logo and switches the picture off.
 - `kiosk_start_on_wake` decides between start app and menu at the start of a session. `kiosk_start_on_boot` only
   means something in `console` mode.
 
-Switching the picture off means blanking the text console with the display's power saving on. **This is the least
+Switching the picture off means blanking the framebuffer (`/sys/class/graphics/fb0/blank`). **This is the least
 certain part:** the TV is connected through an adapter with a corrected EDID, and it is not known how it reacts
-when the signal comes back at 4K60. Task 6.3 tests it first. If it fails, idle shows a black picture instead, which
-the requirement allows. On an OLED that is close to off, and Home Assistant switches the TV off anyway.
+when the signal comes back at 4K60. Task 6.3 tests it first. If it fails, `kiosk_idle_output_off: false` shows a black
+picture in idle instead, which the requirement allows. On an OLED that is close to off, and Home Assistant
+switches the TV off anyway.
 
 ### 5. Events and sounds
 
-- `always_on` installs `moonlightos-power-events.service` as part of the session and not the units for resume and
-  suspend. Nothing is sent at boot or in idle.
+- `always_on` installs `moonlightos-session-events.service` and not the units for boot, resume and suspend. Nothing is
+  sent at boot or in idle.
+- The event helper stays for the length of the session and sends `sleep` itself when systemd stops it, because only the
+  main process can read the URL. The same signal ends the `wake` retries. The boot unit of `console` mode works the
+  same way from now on and sends only while the system shuts down, so a restart by the playbook stays silent. Both
+  units run under a real system account, `moonlightos-events`, so that the helper can ask systemd for its state.
 - `sleep` no longer competes with a suspend, so it is retried for up to 10 s. A new session waits for that at most.
   While the system shuts down it gets a single attempt, as today.
 - A reboot or power-off during a session ends the session and sends `sleep`, also on a reboot: after it nobody

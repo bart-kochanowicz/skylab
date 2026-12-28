@@ -291,7 +291,10 @@ Acceptance for the parts implemented so far (role `power`):
 | AC-POWER-TV-WAKE | With `power_events_tv_mac` set and the TV in standby with network wake on: the TV switches on within 10 s of a pad wake (record the time). |
 | AC-POWER-CHAIN | Client, TV (standby, other input) and Sunshine host (asleep at least 30 minutes) all off; controller switched on → Moonlight menu on the TV with the host online, with no other input (record the time). |
 | AC-POWER-HOST-SLEEP | "Sleep" in Steam Big Picture on the host during a stream → about `power_host_sleep_wait_sec` (10 in the inventory) s after Moonlight reports the lost connection the client shows the menu, plays the power sound, sends the sleep event (the TV goes off) and suspends; `journalctl -t moonlightos-host-sleep` says the host stopped answering. Quitting the stream from the controller, the app quitting on the host, a host that answers again within the wait, maintenance mode and an SSH session keep the client awake. |
-| AC-POWER-ALWAYS-ON | With `power_always_on: true`, the controller off for more than `power_pad_sleep_grace_sec` with no SSH session, or the TV switched off → the client stays awake and accepts SSH; `systemctl is-enabled suspend.target` prints `masked`, also after a reboot. |
+| AC-POWER-ALWAYS-ON | With `power_mode: always_on`, the controller off for more than `power_pad_sleep_grace_sec` with no SSH session, or the TV switched off → the client stays awake and accepts SSH; `systemctl is-enabled suspend.target` prints `masked`, also after a reboot. |
+
+With `power_mode: always_on` nothing of this suspends the client: the same triggers end the gaming session
+instead, and the AC-SKY-* criteria of [phase S2](#platform-phase-s2-always-on-mode--local--hw) apply.
 
 The Home Assistant side of items 3 and 4 lives outside this repository; `docs/home-assistant.md`
 has the contract and an example.
@@ -317,6 +320,23 @@ older criteria are kept as a record and no longer apply.
 | AC-KIOSK-CONSOLE-BOOT | Console mode (start app set), host asleep: cold boot → the logo with the pulsing loader until Moonlight connects, then Big Picture; the Moonlight menu never appears (record power-on → stream). |
 | AC-KIOSK-CONSOLE-WAKE | Console mode: every sleep (pad off, Home hold, host-away sleep, `systemctl suspend`) ends on the loading screen, and the pad wake shows it as the first picture, then Big Picture, with no menu in between (record pad on → stream). |
 | AC-KIOSK-CONSOLE-MENU | Console mode: Start+Select+LB+RB in a stream or on the loading screen opens the menu, which stays until the next boot or wake; with the host off the loading screen shows "The PC is not answering. Press Start+Select+LB+RB for the menu." after `kiosk_start_host_wait_sec`; the app quitting on the host restarts it once, twice within 2 minutes opens the menu; two errors in a row open the menu. |
+
+## Platform phase S2: always-on mode  [LOCAL] + [HW]
+
+OpenSpec change `add-always-on-mode`; how it works: [`architecture.md`](architecture.md#two-lifecycles). All with
+`power_mode: always_on`, except the last. "Container" is `ansible/tests/session-container/run.sh`: both roles with a real
+systemd and stand-ins for Moonlight, the PC and Home Assistant.
+
+| ID | Criterion | How to check |
+| --- | --- | --- |
+| AC-SKY-UPTIME | Over 7 days of normal use the machine never suspends and has no unplanned reboot; `systemctl suspend` is refused | [HW] `last -x`, `journalctl -k` |
+| AC-SKY-SESSION-START | Controller on in idle → loading screen, TV and PC on, input selected, stream running; no slower than after a wake from suspend (19 s until the PC answers, HW-26) | [LOCAL] container; [HW] with the TV in standby and the PC asleep for at least 30 minutes |
+| AC-SKY-SESSION-END | Home hold, controller off for the grace period, and "Sleep" on the PC each end the session: one `sleep` event, TV and PC follow the existing options, and an SSH session opened before stays connected | [LOCAL] helper tests, container; [HW] each of the three |
+| AC-SKY-IDLE | One hour in idle: no packet to the PC or the TV, no event, both stay off, Moonlight and Plymouth do not run | [LOCAL] container, for seconds; [HW] journal and a packet capture |
+| AC-SKY-BOOT-QUIET | A reboot with nobody playing switches on neither the TV nor the PC | [LOCAL] container; [HW] with the controller off |
+| AC-SKY-SSH-GUARD | With an SSH session open, a Home hold still ends the gaming session | [LOCAL] helper tests; [HW] |
+| AC-SKY-POWER-LOSS | After the power is cut and restored the machine boots by itself and stays quiet | [HW] firmware setting |
+| AC-SKY-CONSOLE-MODE | With `power_mode: console` the AC-POWER-* and AC-KIOSK-CONSOLE-* checks still pass | [LOCAL] render and helper tests, container; [HW] one evening |
 
 ## Platform phase S3: agent host  [LOCAL] + [HW]
 

@@ -1,0 +1,27 @@
+---
+# The mode and what it needs. Also the first play of site.yml, so that a wrong or former setting stops
+# the playbook before it changes the client. The role runs it again, for tests/render-templates.yml.
+- name: Refuse the former setting power_always_on
+  ansible.builtin.assert:
+    that: power_always_on is not defined
+    fail_msg: >-
+      power_always_on is gone. Remove it and set power_mode instead: always_on (stay up; a gaming session
+      starts and ends with the controller) or console (suspend when nobody plays).
+    quiet: true
+
+- name: Validate the mode
+  ansible.builtin.assert:
+    that: power_mode in ['console', 'always_on']
+    fail_msg: "power_mode must be console or always_on, not '{{ power_mode }}'."
+    quiet: true
+
+- name: Check that always_on has something to start
+  ansible.builtin.assert:
+    that:
+      - kiosk_start_host | default('') | length > 0
+      - kiosk_start_app | default('') | length > 0
+    fail_msg: >-
+      power_mode always_on needs kiosk_start_host (host_vars) and kiosk_start_app: a gaming session
+      streams that app. Without them use power_mode console.
+    quiet: true
+  when: power_mode == 'always_on'

@@ -8,8 +8,8 @@ details in `docs/` and point to them from here.
 
 Skylab provisions one Debian 13 machine (Lenovo M720q Tiny) that is becoming an always-on hub for game
 streaming, AI agents and remote development. Its gaming subsystem, **MoonlightOS**, is a
-TV game-streaming client that boots straight into Moonlight Qt and no longer sleeps (`power_always_on`);
-a gaming session lifecycle on top of that is planned. Agents run in T3 Code under their own account. The
+TV game-streaming client. The machine stays up (`power_mode: always_on`), and a gaming session starts and ends
+with the controller on top of it. Agents run in T3 Code under their own account. The
 repository is Ansible roles, shell helpers, systemd units and docs. There is no application code and no hardware
 in CI, so most behaviour is only proven on the machine.
 

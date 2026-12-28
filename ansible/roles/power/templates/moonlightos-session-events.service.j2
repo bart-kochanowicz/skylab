@@ -1,0 +1,47 @@
+# Managed by Ansible (MoonlightOS), power_mode always_on.
+# Power events of a gaming session: at its start {{ power_events_on_start | join(' and ') if power_events_on_start else 'none' }}, at its end {{ 'the sleep event' if power_events_sleep | bool else 'none' }} (power-notify).
+# Also when a reboot or a power-off ends the session; nothing when maintenance mode does.
+#   journalctl -b -t moonlightos-power-events
+[Unit]
+Description=MoonlightOS: power events of the gaming session
+PartOf={{ power_session_target }}
+# Not Wants=network-online.target: power-notify waits for the link itself. The order matters at a
+# shutdown, where this unit has to stop before the network does.
+After=network.target network-online.target dbus.service
+ConditionPathExists=!/etc/moonlightos/maintenance
+ConditionPathExists=!/run/moonlightos/pairing
+
+[Service]
+# simple, not oneshot: active at once. With --on-stop the helper stays until the end of the session and sends
+# the sleep event itself: commands of ExecStop= cannot read the credential below.
+Type=simple
+RemainAfterExit=yes
+ExecStart=-{{ power_events_helper }}{{ ' --on-stop session' if power_events_sleep | bool else '' }}{{ ' ' ~ power_events_start_args if power_events_on_start else '' }}
+# At most 10 s of attempts, 2 s for the last one.
+TimeoutStopSec=15
+SyslogIdentifier=moonlightos-power-events
+{% if power_events_wake | bool or power_events_sleep | bool %}
+# The URL is a secret: a credential, not in the environment, the command line or systemctl show.
+LoadCredential=url:{{ power_events_url_file }}
+{% endif %}
+# A real account: D-Bus refuses invented ones, and the helper asks systemd for its state. As the account exists,
+# DynamicUser= invents none and only adds its sandbox.
+User={{ power_events_user }}
+DynamicUser=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+ProtectHome=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy={{ power_session_target }}

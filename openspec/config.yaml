@@ -4,9 +4,10 @@ schema: spec-driven
 
 context: |
   Skylab provisions one physical machine (Lenovo M720q Tiny, Debian 13) with Ansible. MoonlightOS is its
-  gaming subsystem: the machine boots into Moonlight Qt full screen and, with power_always_on, never
-  sleeps. AI agents run in T3 Code under an account of their own. The gaming session lifecycle is planned
-  in docs/roadmap.md; specs describe only what is built. There is no application code; the deliverables
+  gaming subsystem. With power_mode always_on (the site's setting) the machine never sleeps, and a gaming
+  session (moonlightos-session.target) starts and ends with the controller; with console (the role's default)
+  the machine suspends instead. AI agents run in T3 Code under an account of their own. Later phases are in
+  docs/roadmap.md; specs describe only what is built. There is no application code; the deliverables
   are Ansible roles, shell helpers, systemd units and Markdown docs.
   Subsystems, the boundary with the homelab repository, integration contracts and naming rules are in
   docs/architecture.md. Gaming identifiers keep their MoonlightOS names; new platform-wide ones start

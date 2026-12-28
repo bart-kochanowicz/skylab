@@ -1,6 +1,7 @@
 # Managed by Ansible (MoonlightOS).
 # Power sound, "on" side: the beep on the internal speaker (card {{ power_sound_card }}, device {{ power_sound_device }})
-# {{ 'after every resume' if power_sound_on_wake | bool else '' }}{{ ' and ' if (power_sound_on_wake | bool and power_sound_on_boot | bool) else '' }}{{ 'at boot' if power_sound_on_boot | bool else '' }}.
+{% set after_resume = power_sound_on_wake | bool and not (power_always_on_mode | bool) %}
+# {{ 'after every resume' if after_resume else '' }}{{ ' and ' if (after_resume and power_sound_on_boot | bool) else '' }}{{ 'at boot' if power_sound_on_boot | bool else '' }}.
 # Wanted by the sleep targets and ordered after them, systemd starts it once the system is back.
 # The "off" side is moonlightos-sleep-sound.service; both play the same file.
 #   sudo systemctl start moonlightos-wake-sound.service
@@ -31,7 +32,7 @@ ProtectControlGroups=yes
 RestrictAddressFamilies=AF_UNIX
 
 [Install]
-{% if power_sound_on_wake | bool %}
+{% if after_resume %}
 WantedBy=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
 {% endif %}
 {% if power_sound_on_boot | bool %}

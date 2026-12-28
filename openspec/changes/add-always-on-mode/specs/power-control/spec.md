@@ -46,7 +46,7 @@ SHALL NOT run. [HW] (AC-POWER-PAD-SLEEP)
 - **THEN** the client stays awake, and the next time the controller is switched off the grace period starts again
 
 #### Scenario: Stream running
-- **WHEN** the controller is switched off during a stream
+- **WHEN** the controller is switched off during a stream, started from the menu or as the start app
 - **THEN** the client stays awake, and the journal says a stream was running
 
 #### Scenario: Maintenance or SSH
@@ -110,3 +110,35 @@ new stream has started. [HW] (AC-POWER-HOST-SLEEP)
 #### Scenario: Host off while the menu is shown
 - **WHEN** the host goes away while no stream is running
 - **THEN** this requirement does nothing; the client sleeps only through pad sleep
+
+### Requirement: Sleep decisions are logged and can be turned off
+Each decision of the sleep helper (counting, blocked and why, suspending or ending the session, controller back)
+SHALL be logged with the identifier `moonlightos-pad-sleep`. Setting `power_pad_sleep_enabled: false` SHALL
+switch the grace period off, while waking with the controller stays on. In `always_on` mode a Home hold SHALL
+keep working without it. [LOCAL]
+
+#### Scenario: Pad sleep turned off
+- **WHEN** `power_pad_sleep_enabled` is false and the playbook runs in `console` mode
+- **THEN** the udev rule that starts the sleep helper is absent, a countdown that was already running is stopped, and the root hubs still have wakeup enabled
+
+#### Scenario: Turned off in always-on mode
+- **WHEN** `power_pad_sleep_enabled` is false in `always_on` mode and the controller goes off without a Home hold
+- **THEN** the session goes on, and the journal says that the setting is off
+
+#### Scenario: Reading the decisions
+- **WHEN** the operator runs `journalctl -b -t moonlightos-pad-sleep`
+- **THEN** every start of the helper shows what it waited for and what it did
+
+### Requirement: Home-button sleep can be turned off
+Setting `power_guide_sleep_enabled: false` SHALL stop the client from acting on a held Home button, while pad
+sleep with the grace period and waking with the controller stay as they are. In `console` mode the client SHALL
+then not watch the button at all; in `always_on` mode it SHALL keep watching it for the short press that starts
+a session. [LOCAL]
+
+#### Scenario: Turned off
+- **WHEN** `power_guide_sleep_enabled` is false and the playbook runs in `console` mode
+- **THEN** the udev rule that starts the Home-button watcher is absent, running watchers are stopped, and holding Home only switches the pad off
+
+#### Scenario: Turned off in always-on mode
+- **WHEN** `power_guide_sleep_enabled` is false in `always_on` mode
+- **THEN** a held Home button only switches the pad off, and a short press still starts a session

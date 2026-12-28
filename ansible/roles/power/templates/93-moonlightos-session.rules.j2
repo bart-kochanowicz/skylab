@@ -1,0 +1,8 @@
+# Managed by Ansible (MoonlightOS), power_mode always_on.
+# Controller {{ power_pad_usb_vendor | lower }}:{{ power_pad_usb_product | lower }} is there (pad switched on): start the gaming session. The
+# receiver has another product ID while the pad is off. Also matches at boot with the pad already on.
+# Only "add" asks for the session: systemd starts a wanted unit that is not active on every event that names it, so
+# a "change" (udevadm trigger) would start one while the pad is just on. The tag has to be there on every event.
+{% set controller = 'SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="' ~ power_pad_usb_vendor | lower ~ '", ATTR{idProduct}=="' ~ power_pad_usb_product | lower ~ '"' %}
+ACTION!="remove", {{ controller }}, TAG+="systemd"
+ACTION=="add", {{ controller }}, ENV{SYSTEMD_WANTS}+="moonlightos-session.target"

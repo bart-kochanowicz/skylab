@@ -16,10 +16,12 @@ import unittest
 
 ANSIBLE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 GAMING = ["hardware", "boot", "moonlight", "kiosk", "power"]
+# Runs with every tag and applies no role: it only checks settings (test_the_check_play_only_checks).
+CHECK_PLAY = "Check the mode of the MoonlightOS clients"
 
 
-def roles_per_host(groups, playbook="site.yml", tags=None):
-    """{host: [role, ...]} in the order a run applies them; groups is {group: [host, ...]}."""
+def list_plays(groups, playbook="site.yml", tags=None):
+    """What ansible-playbook would run; groups is {group: [host, ...]}."""
     with tempfile.TemporaryDirectory() as tmp:
         inventory = os.path.join(tmp, "hosts.ini")
         with open(inventory, "w", encoding="utf-8") as handle:
@@ -34,12 +36,15 @@ def roles_per_host(groups, playbook="site.yml", tags=None):
                                 check=False)
     if result.returncode != 0:
         raise AssertionError(result.stdout + result.stderr)
-    return parse(result.stdout)
+    return re.split(r"^  play #\d+ ", result.stdout, flags=re.MULTILINE)[1:]
 
 
-def parse(listing):
+def roles_per_host(*args, **kwargs):
+    """{host: [role, ...]} in the order a run applies them, without the check play."""
     applied = {}
-    for play in re.split(r"^  play #\d+ ", listing, flags=re.MULTILINE)[1:]:
+    for play in list_plays(*args, **kwargs):
+        if CHECK_PLAY in play.splitlines()[0]:
+            continue
         hosts_part, _, tasks_part = play.partition("\n    tasks:\n")
         hosts = re.findall(r"^      (\S+)$", hosts_part, flags=re.MULTILINE)
         roles = re.findall(r"^      (\w+) : ", tasks_part, flags=re.MULTILINE)
@@ -72,6 +77,16 @@ class Profiles(unittest.TestCase):
             with self.subTest(role=role):
                 self.assertEqual(roles_per_host({"moonlight_clients": ["hub"], "agent_hosts": ["hub"]}, tags=role),
                                  {"hub": [role]})
+
+    def test_the_check_play_only_checks(self):
+        play = list_plays({"moonlight_clients": ["tv"], "agent_hosts": ["box"]}, tags="t3code")[0]
+        self.assertIn(CHECK_PLAY, play.splitlines()[0])
+        self.assertEqual(re.findall(r"^      (\S+)$", play.partition("\n    tasks:\n")[0], flags=re.MULTILINE), ["tv"])
+        with open(os.path.join(ANSIBLE_DIR, "roles/power/tasks/validate-mode.yml"), encoding="utf-8") as handle:
+            checks = handle.read()
+        names = re.findall(r"^- name: (.*)$", checks, flags=re.MULTILINE)
+        self.assertEqual(re.findall(r"^      power : (.*?)\tTAGS", play, flags=re.MULTILINE), names)
+        self.assertEqual(len(re.findall(r"^  ansible\.builtin\.assert:$", checks, flags=re.MULTILINE)), len(names))
 
     def test_a_gaming_role_in_the_base_play_is_noticed(self):
         with open(os.path.join(ANSIBLE_DIR, "site.yml"), encoding="utf-8") as handle:

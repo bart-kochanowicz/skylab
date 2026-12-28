@@ -1,0 +1,14 @@
+# Managed by Ansible (MoonlightOS), power_mode always_on.
+# The gaming session: active while somebody plays, inactive otherwise. Its services are WantedBy= and
+# PartOf= this target, so they start and stop with it.
+#   start  the controller is switched on (93-moonlightos-session.rules) or Home is pressed briefly (pad-guide)
+#   end    pad-sleep, host-sleep, or the console's limit for the wait on the PC
+# A start while it is active changes nothing; a start while it ends waits for the end.
+#   systemctl status moonlightos-session.target
+[Unit]
+Description=MoonlightOS: gaming session
+# Every service of the session has these two conditions as well: a condition here does not hold them back.
+ConditionPathExists=!/etc/moonlightos/maintenance
+ConditionPathExists=!/run/moonlightos/pairing
+# However the session ends, the screen is cleared and switched off afterwards (role kiosk).
+OnSuccess=moonlightos-idle.service
