@@ -5,7 +5,7 @@ the client starts with a dry run and needs the owner's approval.
 
 ## 1. Before the work
 
-- [ ] 1.1 [HW] Close `keep-client-awake` (its tasks 2.3 to 2.5) and archive it. Verify that `power-control` in `openspec/specs/` has the requirement "Always on"
+- [x] 1.1 [HW] Close `keep-client-awake` (its tasks 2.3 to 2.5) and archive it. Verify that `power-control` in `openspec/specs/` has the requirement "Always on"
 - [ ] 1.2 [HW] Close `start-kiosk-without-network` (its tasks 3.2 and 3.3; with a start app the menu opens on the combo) and archive it
 - [x] 1.3 Record the owner's decision on the renderer in `trial-drm-renderer` (its task 2.4) and archive it. Both known freezes are part of the evidence: one with each renderer
 - [ ] 1.4 Run `openspec validate add-always-on-mode --strict`. Verify that it reports no requirement as missing
