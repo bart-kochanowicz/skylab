@@ -32,7 +32,7 @@
 - [ ] 5.3 Clone both repositories with forks. Verify that a push to and a merge in the owner's repositories are refused, and that no credential of the owner's account is in the account (AC-SKY-AGENT-GITHUB). Partly done 2026-12-27, in both repositories: a push to a branch and to `main` is refused with 403, a plain `git push` goes to the fork, a commit names the owner as author and the agents' account as committer, and the account holds no other GitHub credential. Still to do: a merge, with the first pull request of 5.4
 - [ ] 5.4 From the laptop, over the VPN: connect with the desktop app, take a small task to a pull request, and merge it as the owner, once in each repository. Verify author, committer, base branch and fork (AC-SKY-T3-REMOTE), also of the commits on `main` after the merge; document which way of merging keeps them
 - [ ] 5.5 Start a long task and disconnect the laptop. Verify that it ends and its result is there (part of AC-SKY-T3-PERSIST)
-- [ ] 5.6 Record the memory of T3 Code idle and with one and two agents, for S5
+- [ ] 5.6 Record the memory of T3 Code idle and with one and two agents, for S5. 2026-12-29: idle five hours after a boot, 869 MiB now and 996 MiB at the peak, page cache included. Still to do: with one and two agents
 - [ ] 5.7 At the next release of T3 Code: save the data, update, verify threads and settings, and that the playbook reports `changed=0` (AC-SKY-T3-UPDATE)
 
 ## 6. With somebody at home [HW]

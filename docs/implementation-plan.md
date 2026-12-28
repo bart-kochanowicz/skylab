@@ -340,8 +340,8 @@ systemd and stand-ins for Moonlight, the PC and Home Assistant.
 
 ## Platform phase S3: agent host  [LOCAL] + [HW]
 
-On the machine; the open checks are in the `tasks.md` of the OpenSpec changes `add-agent-host` and
-`add-agent-toolchain`. Scope and order: [`roadmap.md`](roadmap.md). The AC-SKY-* criteria belong to the Skylab platform, not to MoonlightOS.
+On the machine. The open checks are in the `tasks.md` of the OpenSpec change `add-agent-host`; `add-agent-toolchain` is
+archived. Scope and order: [`roadmap.md`](roadmap.md). The AC-SKY-* criteria belong to the Skylab platform, not to MoonlightOS.
 
 | ID | Criterion | How to check |
 | --- | --- | --- |
