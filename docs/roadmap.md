@@ -2,8 +2,9 @@
 
 How the MoonlightOS console grows into Skylab, an always-on hub for game streaming, AI agents and
 remote development. S2 is built, and S3 and S4 are on the machine; their open checks are in the `tasks.md` of their
-changes. **S5 to S9 are planned, not built.** What exists today and how the parts fit together: [`architecture.md`](architecture.md). References D1 to D12 are
-decisions in the design of the OpenSpec change `evolve-moonlightos-into-skylab`.
+changes. S6 is proposed (`add-backup`), before S5, because it needs no measurements with a stream. **S5 to S9 are
+planned, not built.** What exists today and how the parts fit together: [`architecture.md`](architecture.md). References
+D1 to D12 are decisions in the design of the OpenSpec change `evolve-moonlightos-into-skylab`.
 
 Phases are numbered S1 to S9, so they are not confused with phases 0 to 3 of
 [`implementation-plan.md`](implementation-plan.md), which remain the plan and record of the gaming
