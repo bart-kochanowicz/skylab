@@ -30,6 +30,12 @@
     - power_host_sleep_wanted | bool
     - not (power_always_on_mode | bool) or power_session_state.stdout | default('') == 'active'
 
+# The watcher of a controller that is on keeps its old arguments (Home sleep on or off, the mode) and code. Only a
+# running one: the start is up to udev, or to the handler at the end of this file.
+- name: Restart running Home-button watchers
+  ansible.builtin.command: systemctl try-restart moonlightos-pad-guide@*.service # noqa: command-instead-of-module
+  changed_when: true
+
 - name: Reload udev rules
   ansible.builtin.command: udevadm control --reload
   changed_when: true
