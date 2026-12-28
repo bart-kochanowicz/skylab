@@ -3,7 +3,7 @@
 ### Requirement: Kiosk display and renderer
 Moonlight SHALL run without desktop integration. The kiosk role SHALL default to the EGL renderer
 over VA-API, and a setting SHALL switch it to try the DRM plane renderer first. The site settings
-SHALL record the renderer the client runs, and HW-04 the reason for it.
+SHALL record which renderer the client tries first, and HW-04 the reason for it.
 [LOCAL] for the setting, [HW] for the choice (AC-HW-RENDERER, AC-HW-DECODER, HW-04)
 
 #### Scenario: Default renderer
