@@ -23,7 +23,7 @@ AC-SKY-UPTIME)
 - **WHEN** the mode is `always_on` and the power button is pressed briefly
 - **THEN** nothing happens
 
-#### Scenario: Back to console mode
+#### Scenario: Turned off again
 - **WHEN** `power_mode` is set to `console` and the playbook runs
 - **THEN** the sleep targets are unmasked, the logind drop-in and the session's units are absent, and the client suspends again on the triggers that are switched on
 

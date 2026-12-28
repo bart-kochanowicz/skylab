@@ -12,6 +12,6 @@
 
 - [x] 2.1 Run the playbook (`--tags power`) twice; verify the second run reports `changed=0` (2026-12-23: changed=10, then changed=0)
 - [x] 2.2 Verify that the targets are masked, `CanSuspend` is `no` and no sleep helper runs (2026-12-23)
-- [ ] 2.3 Leave the controller off for more than 15 minutes with no SSH session; verify that `uptime` and the journal show no suspend. Read 2026-12-28: the controller went off on 2026-12-27 at 16:26 and stayed off for more than 17 hours, the night included, and the journal shows no suspend since 2026-12-23. Still to check in the log: that a part of it longer than 15 minutes had no SSH session
-- [ ] 2.4 Switch the TV off and on; verify that the client stays reachable and the picture comes back
+- [x] 2.3 Leave the controller off for more than 15 minutes with no SSH session; verify that `uptime` and the journal show no suspend. 2026-12-27: the controller went off at 16:26 and stayed off until the machine was switched off on 2026-12-28 at 16:13. Two parts of that time had no SSH session, 21 and 22 minutes long. The journal shows no suspend, and a sampler that writes every 10 s has no gap
+- [x] 2.4 Switch the TV off and on; verify that the client stays reachable and the picture comes back. 2026-12-28: done by the owner, who confirmed that it works
 - [x] 2.5 Reboot; verify that the targets are still masked and SSH answers. Done with the boot of 2026-12-27, after a reset by hand: all five targets are masked and SSH answers

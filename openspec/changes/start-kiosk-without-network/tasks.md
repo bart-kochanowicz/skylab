@@ -13,8 +13,8 @@
 ## 3. Hardware [HW]
 
 - [x] 3.1 Run the playbook twice; verify the first run changes the unit and restarts the kiosk once, and the second reports `changed=0`. The unit on the client has no `network-online.target` (checked 2026-12-08). 2026-12-08: with all roles applied, every second run reported `changed=0` and ran no handlers, so the kiosk was not restarted (runs after the EDID pin removal, PR #16, and PR #17). The first run that changed the unit was not recorded on its own
-- [ ] 3.2 Cold boot with the network cable unplugged; verify the menu is on the TV within 60 s (AC-KIOSK-BOOT-OFFLINE) and record the time
-- [ ] 3.3 Plug the cable in at the menu; verify a manually added host and, if present, an mDNS-discovered host become reachable without restarting Moonlight, and record the result as HW-13 in the HW register
+- [ ] 3.2 Cold boot with the network cable unplugged; verify the menu is on the TV within 60 s (AC-KIOSK-BOOT-OFFLINE) and record the time. 2026-12-28, half done: a cold boot with the cable unplugged showed the loading screen 2 s after the kernel's first log line, but the controller was not connected, so nobody opened the menu
+- [ ] 3.3 Plug the cable in at the menu; verify a manually added host and, if present, an mDNS-discovered host become reachable without restarting Moonlight, and record the result as HW-13 in the HW register. 2026-12-28: not this case yet. The cable came back on the loading screen, before Moonlight ran: link 38 s after the start of the console, the PC answered 6 s later, and the stream ran at 4K60
 - [x] 3.4 Cold boot with the network up; verify AC-KIOSK-BOOT still passes. 2026-12-08 with the network up: nine normal boots (power-button cold boots and reboots), kiosk started about 5 s after kernel start, the user timed 21 s from the power button to the menu (AC-KIOSK-BOOT)
 
 ## Workflow follow-up

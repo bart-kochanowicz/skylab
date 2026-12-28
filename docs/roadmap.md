@@ -63,7 +63,7 @@ before [HW] (AC-KIOSK-CONSOLE-WAKE or its always-on counterpart).
 | Scope | `power_mode` (default `console`), which replaces a stopgap that only kept the machine awake; the gaming session as a systemd target; session start on "controller on" and a short press of Home; session end from pad sleep, Home hold and a silent PC; `wake` and `sleep` events, the TV packet and sounds bound to the session; suspend refused; power button policy; a limit on how long the loading screen waits (it wakes the PC, and a still logo is bad for an OLED) |
 | Moved out | The hardware watchdog has its own change, `add-hardware-watchdog`, after a freeze on 2026-12-26 (AC-SKY-WATCHDOG) |
 | Non-goals | Any agent software; new event names; detecting that the TV was switched off, apart from measuring whether the machine can see it |
-| Dependencies | S1. `start-kiosk-without-network` and `keep-client-awake` have to be archived first, because S2 edits the same requirements; both still have open checks. The renderer is decided (HW-04) |
+| Dependencies | S1. `start-kiosk-without-network` has to be archived first, because S2 edits the same requirements; it still has open checks. `keep-client-awake` was archived on 2026-12-29. The renderer is decided (HW-04) |
 | Homelab | None required: same webhook, same events. Later: wording in its runbook |
 | Risks | Regression in the console: the mode is off by default, both modes tested offline. The PC is woken again after its sleep: covered by AC-SKY-IDLE. |
 | Local validation | Render tests for both modes; helper tests with stubs for every transition, including "idle sends no packet" and "a boot sends no event" |
