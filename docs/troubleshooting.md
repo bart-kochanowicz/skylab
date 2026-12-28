@@ -420,3 +420,34 @@ ansible -m ping moonlight_clients
 - [ ] `moonlight_deb_sha256` set and matching the file in `artifacts/`.
 - [ ] `firmware-intel-graphics` not installable: add `non-free-firmware` to the APT sources.
 - [ ] Second run shows changes: see "Idempotency check" in `implementation-plan.md`.
+
+## 11. The machine froze or restarted by itself
+
+This applies to every Skylab host. systemd reports to the hardware watchdog of the chipset. When the whole system
+hangs, the reports stop and the chip resets the machine, one to four minutes later with the default of 120 s.
+A login over SSH then says that the previous run ended without a shutdown.
+
+```sh
+last -x reboot shutdown | head               # "crash" = that run ended without a shutdown
+sudo journalctl -b -1 -n 50                  # the last entries before it
+sudo journalctl -b -1 -k -p warning -n 50    # the kernel's last warnings
+cat /sys/class/watchdog/watchdog0/state      # "active" = the watchdog is on
+```
+
+- [ ] `crash` does not say why: a freeze, a power cut and the power button held down look the same. A freeze ends in
+      the middle of normal entries, without an error.
+- [ ] It froze and did **not** come back within ten minutes although the watchdog was active: the chip stopped too.
+      Suspect the hardware, the firmware or the power supply. Note the time, and what the TV and the power LED showed.
+- [ ] It restarts again and again: press **Esc** during boot (section 9), then **e** on the entry, and add
+      `systemd.watchdog_sec=off` to the line that starts with `linux`. This turns the watchdog off for one boot.
+
+`base_watchdog_sec` sets the time (30 to 600 seconds), and `0` turns the watchdog off. Without Ansible:
+
+```sh
+sudo rm /etc/systemd/system.conf.d/90-skylab-watchdog.conf
+sudo systemctl daemon-reload
+```
+
+A reset is like a power cut: a stream or an agent's running task is lost. As after every boot, the console switches on
+the TV and wakes the PC. The watchdog has not been tested together with suspend: do that before setting
+`power_always_on: false` again.

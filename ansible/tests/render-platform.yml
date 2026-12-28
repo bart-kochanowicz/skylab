@@ -19,6 +19,15 @@
       - { name: pattern on the list, tasks: base/tasks/validate.yml, vars: { base_ssh_allowed_users: [hubadmin, "*"] } }
       - { name: short rollback, tasks: base/tasks/validate.yml, vars: { base_ssh_rollback_sec: 10 } }
       - { name: updates as text, tasks: base/tasks/validate.yml, vars: { base_security_updates: "maybe" } }
+      - { name: watchdog too short, tasks: base/tasks/validate.yml, vars: { base_watchdog_sec: 5 } }
+      - { name: watchdog too long, tasks: base/tasks/validate.yml, vars: { base_watchdog_sec: 601 } }
+      - { name: watchdog with a unit, tasks: base/tasks/validate.yml, vars: { base_watchdog_sec: 2min } }
+      - name: watchdog that did not start
+        tasks: base/tasks/watchdog-check.yml
+        vars: { base_watchdog_sec: 120, base_watchdog_state: { stdout: inactive } }
+      - name: watchdog that did not stop
+        tasks: base/tasks/watchdog-check.yml
+        vars: { base_watchdog_sec: 0, base_watchdog_state: { stdout: active } }
       - name: passwords off and no key
         tasks: base/tasks/ssh-key-check.yml
         vars: { base_ssh_disable_password_auth: true, base_ssh_admin_keys: { rc: 255 } }
@@ -79,6 +88,8 @@
         ansible_facts:
           dns: { nameservers: [192.0.2.1, 127.0.0.53, "2001:db8::1"] }
         base_ssh_admin_keys: { rc: 0 }
+        base_watchdog_device: { stat: { exists: true } }
+        base_watchdog_state: { stdout: active }
         agent_host_accounts:
           root: [x, "0"]
           hubadmin: [x, "1000"]
@@ -90,6 +101,7 @@
       loop:
         - base/tasks/validate.yml
         - base/tasks/ssh-key-check.yml
+        - base/tasks/watchdog-check.yml
         - agent_host/tasks/validate.yml
         - agent_host/tasks/validate-account.yml
         - t3code/tasks/validate.yml
@@ -147,6 +159,8 @@
       ansible.builtin.set_fact:
         base_text: "{{ lookup('ansible.builtin.pipe', 'cat ' ~ roles_dir ~ '/base/tasks/*.yml ' ~ roles_dir ~ '/base/templates/*') }}"
         sshd: "{{ lookup('ansible.builtin.file', render_root ~ '/sshd-moonlightos.conf') }}"
+        watchdog_on: "{{ lookup('ansible.builtin.template', roles_dir ~ '/base/templates/system-watchdog.conf.j2') }}"
+        watchdog_off: "{{ lookup('ansible.builtin.template', roles_dir ~ '/base/templates/system-watchdog.conf.j2', template_vars={'base_watchdog_sec': 0}) }}"
         apt: "{{ lookup('ansible.builtin.file', render_root ~ '/apt-security-updates.conf') }}"
         rules: "{{ lookup('ansible.builtin.file', render_root ~ '/agent-egress.nft') }}"
         unit: "{{ lookup('ansible.builtin.file', render_root ~ '/skylab-agent-egress.service') }}"
@@ -167,6 +181,8 @@
           - "'#clear Unattended-Upgrade::Origins-Pattern;' in apt"
           - apt | regex_findall('"origin=[^"]*"') == ['"origin=Debian,codename=${distro_codename}-security,label=Debian-Security"']
           - "'Automatic-Reboot \"false\"' in apt"
+          - watchdog_on is search('(?m)^\[Manager\]\nRuntimeWatchdogSec=120$')
+          - watchdog_off is search('(?m)^RuntimeWatchdogSec=off$')
         quiet: true
 
     # With Git itself: what it reads, and that it refuses to commit without names.

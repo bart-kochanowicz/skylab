@@ -24,3 +24,11 @@
       base_ssh_disable_password_auth and base_security_updates must be true or false, and
       base_ssh_rollback_sec at least 60 seconds.
     quiet: true
+
+- name: Validate the watchdog setting
+  ansible.builtin.assert:
+    that:
+      - base_watchdog_sec | string is match('^[0-9]+$')
+      - base_watchdog_sec | int == 0 or 30 <= base_watchdog_sec | int <= 600
+    fail_msg: base_watchdog_sec must be 30 to 600 seconds, or 0 to turn the hardware watchdog off.
+    quiet: true

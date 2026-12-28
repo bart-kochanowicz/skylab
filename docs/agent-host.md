@@ -150,7 +150,8 @@ To allow passwords again: `base_ssh_disable_password_auth: false` in the host's 
 ## Updates and reboots
 
 This too applies to every Skylab host. Debian's security updates are installed every morning, nothing else is,
-and nothing reboots by itself. The greeting of an SSH login says when a reboot is needed.
+and an update never reboots the machine. The greeting of an SSH login says when a reboot is needed. Only the
+hardware watchdog resets the machine, after a hang: [troubleshooting](troubleshooting.md#11-the-machine-froze-or-restarted-by-itself).
 
 ```sh
 sudo less /var/log/unattended-upgrades/unattended-upgrades.log

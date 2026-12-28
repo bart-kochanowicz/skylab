@@ -4,17 +4,17 @@ One pull request for groups 1 and 2. Every step on the client starts with a dry 
 
 ## 1. Role `base` [LOCAL]
 
-- [ ] 1.1 Add `base_watchdog_sec: 120` to the role defaults, with a check in `tasks/validate.yml` for `0` or 30 to 600 (decision 2). Verify in `ansible/tests/render-platform.yml` that 5, 601 and text are refused, and that 0 and the default pass
-- [ ] 1.2 Add the systemd drop-in and a handler that reloads systemd (decision 1). Verify in the render test that it holds the configured time, and `off` for 0
-- [ ] 1.3 Read the state of the watchdog after the handler ran: fail if a device exists and its state does not match the setting (`active` for a time, `inactive` for 0), print the note if there is none (decision 3). Verify both mismatches in the render test, and that these tasks report no change and are skipped in a dry run
-- [ ] 1.4 Add `wtmpdb` to the base packages and the login message (decision 4). Verify with an offline test, called by `scripts/validate.sh`, that a stand-in for `last` with a crash produces the message, and that a planned reboot, a first boot and a missing `last` do not
-- [ ] 1.5 Correct "nothing reboots by itself" in the message about updates and in `docs/agent-host.md`. Verify that `git grep` finds no other place
+- [x] 1.1 Add `base_watchdog_sec: 120` to the role defaults, with a check in `tasks/validate.yml` for `0` or 30 to 600 (decision 2). Verify in `ansible/tests/render-platform.yml` that 5, 601 and text are refused, and that 0 and the default pass
+- [x] 1.2 Add the systemd drop-in and a handler that reloads systemd (decision 1). Verify in the render test that it holds the configured time, and `off` for 0
+- [x] 1.3 Read the state of the watchdog after the handler ran: fail if a device exists and its state does not match the setting (`active` for a time, `inactive` for 0), print the note if there is none (decision 3). Verify both mismatches in the render test, and that these tasks report no change and are skipped in a dry run
+- [x] 1.4 Add `wtmpdb` to the base packages and the login message (decision 4). Verify with an offline test, called by `scripts/validate.sh`, that a stand-in for `last` with a crash produces the message, and that a planned reboot, a first boot and a missing `last` do not
+- [x] 1.5 Correct "nothing reboots by itself" in the message about updates and in `docs/agent-host.md`. Verify that `git grep` finds no other place
 
 ## 2. Documentation and checks [LOCAL]
 
-- [ ] 2.1 Add a section to `docs/troubleshooting.md`: how to recognise a freeze, what to read after it (`last -x`, the end of the previous boot's journal), how to turn the watchdog off with and without Ansible, and the open question about suspend. Verify every read-only command on the client
-- [ ] 2.2 Add AC-SKY-WATCHDOG to `docs/implementation-plan.md`, move it out of S2 in `docs/roadmap.md`, and mention the setting in `README.md`. Verify that nothing else of S2 reads as available
-- [ ] 2.3 Run `openspec validate add-hardware-watchdog --strict` and `scripts/validate.sh`; verify that the script ends with `All local checks passed.` and list skipped checks in the pull request
+- [x] 2.1 Add a section to `docs/troubleshooting.md`: how to recognise a freeze, what to read after it (`last -x`, the end of the previous boot's journal), how to turn the watchdog off with and without Ansible, and the open question about suspend. Verify every read-only command on the client
+- [x] 2.2 Add AC-SKY-WATCHDOG to `docs/implementation-plan.md`, move it out of S2 in `docs/roadmap.md`, and mention the setting in `README.md`. Verify that nothing else of S2 reads as available
+- [x] 2.3 Run `openspec validate add-hardware-watchdog --strict` and `scripts/validate.sh`; verify that the script ends with `All local checks passed.` and list skipped checks in the pull request
 
 ## 3. On the client [HW]
 

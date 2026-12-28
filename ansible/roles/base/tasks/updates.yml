@@ -22,7 +22,7 @@
       #!/bin/sh
       # Managed by Ansible (Skylab). Shown at every login over SSH.
       if [ -e /run/reboot-required ]; then
-          echo "Skylab: a reboot is needed to finish an update. Nothing reboots by itself."
+          echo "Skylab: a reboot is needed to finish an update. Updates never reboot the machine."
       fi
     owner: root
     group: root

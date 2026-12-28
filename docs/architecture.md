@@ -60,7 +60,7 @@ flowchart TB
 
 | Subsystem | Roles | Purpose | State |
 | --- | --- | --- | --- |
-| Core | `base` | Debian check, SSH, security updates, journal, quiet console | in use |
+| Core | `base` | Debian check, SSH, security updates, journal, quiet console, hardware watchdog | in use |
 | MoonlightOS | `hardware`, `boot`, `moonlight`, `kiosk`, `power` | everything the TV and the controller see, and when the machine sleeps | in use |
 | Agent host | `agent_host` | unprivileged user, workspace, network rules, limits ([`agent-host.md`](agent-host.md)) | in use (S3) |
 | Agent tools | in `agent_host` | rootless Podman, `aqua`, Node.js, pnpm, uv, GitHub CLI, Claude Code, Codex, OpenCode ([`agent-host.md`](agent-host.md#tools)) | in use (S3) |

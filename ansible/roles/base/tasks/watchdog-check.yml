@@ -1,0 +1,17 @@
+---
+# Included by watchdog.yml and by tests/render-platform.yml, so the check itself is tested offline.
+- name: Check that the watchdog matches the setting
+  ansible.builtin.assert:
+    that: base_watchdog_state.stdout == ('active' if base_watchdog_sec | int > 0 else 'inactive')
+    fail_msg: >-
+      base_watchdog_sec is {{ base_watchdog_sec }}, but the hardware watchdog is
+      {{ base_watchdog_state.stdout | default('unknown') }}. Look at: journalctl -b _PID=1 -g watchdog
+    quiet: true
+  when: base_watchdog_device.stat.exists
+
+- name: Say that this host does not recover from a hang
+  ansible.builtin.debug:
+    msg: This host has no hardware watchdog. After a hang somebody has to reset it.
+  when:
+    - not base_watchdog_device.stat.exists
+    - base_watchdog_sec | int > 0

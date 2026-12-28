@@ -1,0 +1,14 @@
+#!/bin/sh
+# Managed by Ansible (Skylab). Shown at every login over SSH.
+# `last` lists the newest boot first and marks a run without a shutdown as "crash".
+command -v last >/dev/null 2>&1 || exit 0
+last -x --time-format iso reboot 2>/dev/null | awk '
+    $1 == "reboot" && ++boots == 1 { for (i = 2; i <= NF; i++) if ($i ~ /^[0-9]+-[0-9]+-[0-9]+T/) { booted = $i; break } }
+    $1 == "reboot" && boots == 2 {
+        if ($NF == "crash") {
+            print "Skylab: the run before the boot of " booted " ended without a shutdown:"
+            print "a freeze, a power cut or a reset. See docs/troubleshooting.md, section 11."
+        }
+        exit
+    }'
+exit 0

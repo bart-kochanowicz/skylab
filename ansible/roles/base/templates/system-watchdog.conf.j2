@@ -1,0 +1,4 @@
+# Managed by Ansible (Skylab). systemd reports to the hardware watchdog; without a report for this long
+# the chip resets the machine. docs/troubleshooting.md, "The machine froze or restarted by itself".
+[Manager]
+RuntimeWatchdogSec={{ base_watchdog_sec | int if base_watchdog_sec | int > 0 else 'off' }}
