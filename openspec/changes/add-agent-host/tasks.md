@@ -47,8 +47,8 @@ over the VPN, starts with a dry run and needs the owner's approval.
 - [x] 6.4 As the agent user: `sudo`, the kiosk user's home and the webhook URL are refused (AC-SKY-AGENT-USER); GitHub and a package registry answer; the TV, the gaming PC, Home Assistant, the router and an IPv6 neighbour are refused at once, and the journal names them (AC-SKY-EGRESS). Done 2026-12-24: every refusal took under 60 ms and is in the journal. The TV was off and its address unknown, so another address in its network was used. Without a container, which comes with `add-agent-toolchain`
 - [ ] 6.5 Start a server as the agent user on all addresses. Verify that the laptop reaches it through a port forward and not directly. Half done 2026-12-24: the port forward works. The direct connection timed out, but so did one to a server of the administrator: the homelab's firewall drops it first. Repeat from a device on the machine's own network
 - [x] 6.6 Run the full playbook again; verify `changed=0 failed=0` (AC-ANSIBLE-IDEMPOTENT). Done 2026-12-24: `ok=144 changed=0 failed=0`
-- [ ] 6.7 After two days, verify in the log that automatic updates ran and that nothing outside the security archive was installed
+- [x] 6.7 After two days, verify in the log that automatic updates ran and that nothing outside the security archive was installed. Read 2026-12-28: `unattended-upgrade` ran on 2026-12-25 and updated D-Bus, the C library, sudo and the kernel, all from the security archive
 
 ## 7. With someone at home [HW]
 
-- [ ] 7.1 Reboot, together with task 2.5 of `keep-client-awake`. Verify that SSH answers, the rules are loaded, the agent's user manager runs and the console starts as before
+- [x] 7.1 Reboot, together with task 2.5 of `keep-client-awake`. Verify that SSH answers, the rules are loaded, the agent's user manager runs and the console starts as before. Done with the boot of 2026-12-27, after a freeze and a reset by hand instead of a planned reboot: SSH answers, the rules and the user manager are active since that boot, the console started and streamed
