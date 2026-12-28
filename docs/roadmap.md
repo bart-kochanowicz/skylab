@@ -77,7 +77,7 @@ Acceptance: the AC-SKY-* criteria of S2 are in
 | | |
 | --- | --- |
 | Objective | A safe, reproducible place for agents to work |
-| Changes | 1. `add-agent-host`: groups, account, network rules, limits, SSH, security updates; see [`agent-host.md`](agent-host.md) for how it works. 2. `add-agent-toolchain`: Git, rootless Podman, and `aqua` with a small set of pinned tools. Both are on the machine; their open checks are in their `tasks.md` |
+| Changes | 1. `add-agent-host`: groups, account, network rules, limits, SSH, security updates; see [`agent-host.md`](agent-host.md) for how it works. 2. `add-agent-toolchain`: Git, rootless Podman, and `aqua` with a small set of pinned tools. Both are on the machine. The second was archived on 2026-12-29; the open checks of the first are in its `tasks.md` |
 | Motivation | Agents run generated and third-party code. The boundary has to exist before the tools |
 | Scope | Inventory group `agent_hosts` and one play per group (D1), as a first step that changes nothing on the client; agent user without sudo, lingering, private home; workspace layout; SSH keys only and an explicit list of users; egress rule for the agent user; baseline slice settings; Git, GitHub CLI, rootless containers; pinned toolchain (Node.js, pnpm, uv; everything else, such as Terraform, kubectl, Helm and Ansible, comes from the pins of the repository that uses it); security updates |
 | Non-goals | T3 Code and the agents' CLIs; tuning; infrastructure credentials; local models; Playwright's system packages until a repository uses it |
