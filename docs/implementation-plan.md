@@ -120,7 +120,7 @@ Steps:
 2. Put the phase 1 results into `group_vars/moonlight_clients.yml` or `host_vars/<host>.yml`
    (`hardware_alsa_hdmi_pcm`, `kiosk_prefer_drm_renderer`, optionally `kiosk_eglfs_output_name`,
    `kiosk_session`), plus `moonlight_deb_sha256`.
-3. `ansible-galaxy collection install -r requirements.yml`
+3. `ansible-galaxy collection install --offline -r requirements.yml`
 4. `ansible-playbook site.yml --ask-become-pass`
 5. Pair for the kiosk user, either with the controller in the UI (host discovered) or with
    `sudo moonlightos-pair <sunshine-address>` over SSH (host on another VLAN, no keyboard).
