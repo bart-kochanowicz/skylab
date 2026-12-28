@@ -33,7 +33,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-dev.txt
           npm install -g @fission-ai/openspec@2.0.0
-          ansible-galaxy collection install -r ansible/requirements.yml
+          ansible-galaxy collection install --offline -r ansible/requirements.yml
           shellcheck --version
 
       - name: scripts/validate.sh
