@@ -1,10 +1,9 @@
 # Skylab roadmap
 
 How the MoonlightOS console grows into Skylab, an always-on hub for game streaming, AI agents and
-remote development. **Everything from S2 on is planned, not built**, with two exceptions:
-`power_always_on` already keeps the machine from sleeping (a stopgap that S2 replaces), and the first
-change of S3 is on the machine since 2026-12-24. What exists
-today and how the parts fit together: [`architecture.md`](architecture.md). References D1 to D12 are
+remote development. S3 and S4 are on the machine, with open checks in the `tasks.md` of their
+changes. **The other phases from S2 on are planned, not built**; until S2, `power_always_on` keeps the machine
+from sleeping as a stopgap. What exists today and how the parts fit together: [`architecture.md`](architecture.md). References D1 to D12 are
 decisions in the design of the OpenSpec change `evolve-moonlightos-into-skylab`.
 
 Phases are numbered S1 to S9, so they are not confused with phases 0 to 3 of

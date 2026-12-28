@@ -9,7 +9,7 @@ phases:
 | --- | --- | --- |
 | **MoonlightOS** | the gaming subsystem: a games console under the TV that streams from the gaming PC | in daily use; the guide is below |
 | Always-on operation | the machine stays up while the console sleeps and wakes on top of it | partly: the machine no longer sleeps, the console on top of it is planned ([roadmap](docs/roadmap.md), S2) |
-| AI agents and remote development | T3 Code and coding agents on the machine, used from a laptop | in place: an account with a boundary around it, and its tools ([`docs/agent-host.md`](docs/agent-host.md)). Next: T3 Code and the agents in it ([`docs/t3code.md`](docs/t3code.md), S4) |
+| AI agents and remote development | T3 Code and coding agents on the machine, used from a laptop | in place: an account with a boundary around it and its tools ([`docs/agent-host.md`](docs/agent-host.md)), and T3 Code with the agents signed in ([`docs/t3code.md`](docs/t3code.md)). Some checks are open (S4) |
 
 How the parts fit together, what the homelab around it provides, and which name belongs to what:
 [`docs/architecture.md`](docs/architecture.md).
