@@ -47,10 +47,23 @@ Log in with `ssh agent@<address>`. Each command shows a link or a code for a bro
 
 | | Command | Sign out everywhere |
 | --- | --- | --- |
-| GitHub | `gh auth login --hostname github.com --git-protocol https --scopes workflow --web`, then `gh auth setup-git`. In the browser, be signed in **as the agents' account** | the agents' account → Settings → Applications |
+| GitHub | `gh auth login --hostname github.com --git-protocol https --scopes workflow --web`, then the lines below. In the browser, be signed in **as the agents' account** | the agents' account → Settings → Applications |
 | Claude Code | `claude auth login` | claude.ai → Settings |
 | Codex | `codex login --device-auth` | ChatGPT → Settings → Security |
 | OpenCode, if wanted | `opencode auth login` | at the provider |
+
+Then let Git use this sign-in:
+
+```bash
+for host in https://github.com https://gist.github.com; do
+  git config --global --unset-all "credential.$host.helper"
+  git config --global --add "credential.$host.helper" ""
+  git config --global --add "credential.$host.helper" "!gh auth git-credential"
+done
+```
+
+`gh auth setup-git` is meant for this, but it records the path of one version of `gh`. Git would lose its access when that
+version is removed after an update.
 
 `gh api user --jq .login` must print the agents' account.
 
