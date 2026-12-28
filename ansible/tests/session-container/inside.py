@@ -178,19 +178,33 @@ def switch():
     until("the console streams without a session", lambda: len(active(*PARTS[:2])) == 2)
     sh("systemctl start moonlightos-power-events.service")  # as after a boot
     until("wake from the boot unit", lambda: events() == ["wake"])
+    # The watcher of a controller that is on. Its own file, because the real unit needs an input device.
+    watcher = "moonlightos-pad-guide@test.service"
+    write("/etc/systemd/system/" + watcher, "[Service]\nExecStart=/bin/sleep infinity\n", 0o644)
+    sh(f"systemctl daemon-reload; systemctl start {watcher}")
+
+    def watcher_pid():
+        return sh(f"systemctl show -P MainPID {watcher}").strip()
+    pid = watcher_pid()
 
     print("--- switch to always_on")
     since = clear()
     dry = playbook("after", "--check", power_mode="always_on")
     check("a dry run works", "failed=0" in dry, dry)
-    check("the dry run stops nothing", len(active(*PARTS[:2])) == 2)
+    check("the dry run stops nothing", len(active(*PARTS[:2])) == 2 and watcher_pid() == pid)
     recap = playbook("after", power_mode="always_on")
     print("        " + recap)
     until("the console without a session is stopped", idle)
     check("no event during the switch", events() == [], str(events()))
     check("no sound during the switch", "SOUND" not in journal("", since))
+    check("the watcher of a controller that is on restarts", watcher_pid() not in ("0", pid))
+    pid = watcher_pid()
     recap = playbook("after", power_mode="always_on")
-    check("a second run changes nothing", "changed=0 " in recap, recap)
+    check("a second run changes nothing", "changed=0 " in recap and watcher_pid() == pid, recap)
+    playbook("after", power_mode="always_on", power_guide_sleep_enabled=False)
+    check("and again when Home sleep is switched off", watcher_pid() not in ("0", pid))
+    playbook("after", power_mode="always_on")
+    sh(f"systemctl stop {watcher}; rm /etc/systemd/system/{watcher}; systemctl daemon-reload")
     check("no helper of theirs is left", sh("pgrep -fa 'moonlightos/power-notif[y]' || true") == "")
     check("resume, suspend and boot units are gone",
           sh("ls /etc/systemd/system | grep -E '^moonlightos-.*(resume|suspend|console-sleep|power-events)' || true") == "")

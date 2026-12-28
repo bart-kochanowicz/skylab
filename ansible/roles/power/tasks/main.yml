@@ -166,6 +166,7 @@
     owner: root
     group: root
     mode: "0755"
+  notify: Restart running Home-button watchers
 
 - name: Install the Home-button watcher unit
   ansible.builtin.template:
@@ -174,7 +175,9 @@
     owner: root
     group: root
     mode: "0644"
-  notify: Reload systemd units for power
+  notify:
+    - Reload systemd units for power
+    - Restart running Home-button watchers
 
 - name: Watch the Home button whenever the controller is on
   ansible.builtin.template:
