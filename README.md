@@ -121,7 +121,7 @@ You need a PC with Docker to build the Moonlight package, and Ansible on the com
 
    ```sh
    cd ansible
-   ansible-galaxy collection install -r requirements.yml
+   ansible-galaxy collection install --offline -r requirements.yml
    cp inventory/hosts.example.yml inventory/hosts.yml     # your box's address and admin user (not committed)
    $EDITOR inventory/group_vars/moonlight_clients.yml     # package checksum, audio output, renderer
    ansible-playbook site.yml --ask-become-pass

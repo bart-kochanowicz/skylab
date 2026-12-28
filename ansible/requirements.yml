@@ -1,5 +1,15 @@
 ---
-# Install with: ansible-galaxy collection install -r requirements.yml
+# Install with: ansible-galaxy collection install --offline -r requirements.yml
+#
+# The collections come from their Git repositories, and --offline keeps ansible-galaxy away from
+# galaxy.ansible.com: an outage there blocked every pull request, because the required check could not
+# install them. Dependencies are therefore not looked up either, so each one is listed here.
+# Pinned by commit; bump deliberately and re-run scripts/validate.sh.
 collections:
-  - name: community.general
-    version: "14.1.0" # pinned; bump deliberately and re-run scripts/validate.sh
+  - name: https://github.com/ansible-collections/community.general.git
+    type: git
+    version: cc761228a823927e5e9e85a6d8b0683aa0269ddd # 14.1.0
+  # Needed by community.general
+  - name: https://github.com/ansible-collections/community.library_inventory_filtering.git
+    type: git
+    version: 5f70dd8678885157cb186e8b64382a30cab3e12f # 1.1.5
