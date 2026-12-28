@@ -4,9 +4,10 @@ Skylab is the platform that provisions one Debian 13 machine. It is becoming an 
 streaming, AI agents and remote development. **MoonlightOS** is its gaming subsystem: the console under
 the TV.
 
-Today the core, MoonlightOS and the account for agents exist. T3 Code runs on the machine; the agents
-are installed and signed in, but have not done a task yet. Everything marked *planned* below is not built yet; the phase number (S2, S3, …) points to the [roadmap](roadmap.md). The decisions behind this document, with the rejected alternatives, are D1 to
-D12 in the design of the OpenSpec change `evolve-moonlightos-into-skylab`.
+Today the core, MoonlightOS, the account for agents and T3 Code exist, and the agents are signed in. The
+first task from start to merge is not recorded yet. Everything marked *planned* below is not built yet; the
+phase number (S2, S3, …) points to the [roadmap](roadmap.md). The decisions behind this document, with the
+rejected alternatives, are D1 to D12 in the design of the OpenSpec change `evolve-moonlightos-into-skylab`.
 
 | If you want to… | Read |
 | --- | --- |
@@ -50,8 +51,8 @@ flowchart TB
   ha --> pc
   dev -->|SSH through WireGuard| net
   net --> core
-  core -.->|S4: port forward| agents
-  agents -.->|S4| cloud
+  core -->|port forward| agents
+  agents --> cloud
   agents -.->|S6| bak
   core -.->|S7| mon
 ```
@@ -147,7 +148,7 @@ infrastructure.
 | Network | an interface with DHCP, as Debian installed it | networks, switch ports, firewall, address reservation, DNS |
 | Remote access | accepts SSH | WireGuard, routes and the firewall rule that lets a device in |
 | TV and gaming PC | wakes both, streams from the PC, reports power events | Home Assistant's automation: TV input and power, PC sleep and wake |
-| Agents, T3 Code *(planned)* | everything on the machine, also what agents may reach from it | nothing for the laptop |
+| Agents, T3 Code | everything on the machine, also what agents may reach from it | nothing for the laptop |
 | Backups *(planned)* | what is saved, when, and the restore test | the server, storage, access for this machine |
 | Monitoring *(planned)* | exporter, log agent, what may leave the machine | storage, dashboards, alerts |
 
