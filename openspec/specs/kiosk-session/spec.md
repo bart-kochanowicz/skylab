@@ -46,8 +46,9 @@ compositor. Any other value SHALL be rejected. [LOCAL] (AC-HW-KMS-OR-CAGE)
 - **THEN** provisioning fails, and the session launcher exits with code 64 if started with that value
 
 ### Requirement: Kiosk display and renderer
-Moonlight SHALL run without desktop integration and SHALL use the EGL renderer over VA-API by default.
-A setting SHALL switch it to try the DRM plane renderer first. Phase 1 decides the final choice.
+Moonlight SHALL run without desktop integration. The kiosk role SHALL default to the EGL renderer
+over VA-API, and a setting SHALL switch it to try the DRM plane renderer first. The site settings
+SHALL record the renderer the client runs, and HW-04 the reason for it.
 [LOCAL] for the setting, [HW] for the choice (AC-HW-RENDERER, AC-HW-DECODER, HW-04)
 
 #### Scenario: Default renderer
@@ -57,6 +58,10 @@ A setting SHALL switch it to try the DRM plane renderer first. Phase 1 decides t
 #### Scenario: DRM renderer preference
 - **WHEN** the DRM-renderer preference is on
 - **THEN** the kiosk environment sets `GL_IS_SLOW=1`
+
+#### Scenario: Site choice
+- **WHEN** the playbook runs with the site settings in `ansible/inventory/group_vars/moonlight_clients.yml`
+- **THEN** the client's kiosk environment has the `GL_IS_SLOW` value of the site's renderer setting, whatever the role default
 
 ### Requirement: Return to the menu after any exit
 The kiosk SHALL bring the Moonlight menu back after Moonlight exits for any reason: a crash, quitting
