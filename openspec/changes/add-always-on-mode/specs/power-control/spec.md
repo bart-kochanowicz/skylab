@@ -1,0 +1,112 @@
+# power-control Delta
+
+## MODIFIED Requirements
+
+### Requirement: Always on
+The setting `power_mode` SHALL select what the client does when nobody plays: suspend (`console`, the default)
+or stay up (`always_on`). Any other value, and the former setting `power_always_on`, SHALL stop the playbook
+with a message before it changes the client; so SHALL `always_on` without a start host and a start app. In
+`always_on` mode the client SHALL NOT suspend or hibernate for any reason: the systemd sleep targets SHALL be
+masked, and logind SHALL ignore idleness, the sleep keys and a short press of the power button. Power-off and
+reboot by command SHALL keep working. [LOCAL] for the configuration, [HW] for the behaviour (AC-POWER-ALWAYS-ON,
+AC-SKY-UPTIME)
+
+#### Scenario: Controller off for longer than the grace period
+- **WHEN** the mode is `always_on`, the controller has been off for more than `power_pad_sleep_grace_sec` and nobody is logged in
+- **THEN** the client is still awake and accepts an SSH login
+
+#### Scenario: Something asks for a suspend
+- **WHEN** the mode is `always_on` and a program asks logind for a suspend
+- **THEN** logind refuses it, and `CanSuspend` reports `no`
+
+#### Scenario: Power button
+- **WHEN** the mode is `always_on` and the power button is pressed briefly
+- **THEN** nothing happens
+
+#### Scenario: Back to console mode
+- **WHEN** `power_mode` is set to `console` and the playbook runs
+- **THEN** the sleep targets are unmasked, the logind drop-in and the session's units are absent, and the client suspends again on the triggers that are switched on
+
+#### Scenario: Former setting
+- **WHEN** the inventory still sets `power_always_on`
+- **THEN** the playbook stops and names `power_mode`
+
+### Requirement: Sleep when the controller is switched off
+In `console` mode, when the configured controller has been gone without a break for a grace period (15 minutes
+unless `power_pad_sleep_grace_sec` sets another number of seconds), the client SHALL suspend, unless a stream is
+running, maintenance mode is on, or someone is logged in over SSH. While one of those holds, the grace period
+SHALL NOT run. [HW] (AC-POWER-PAD-SLEEP)
+
+#### Scenario: Pad switched off in the menu
+- **WHEN** the controller is switched off while the menu is shown and stays off for the grace period
+- **THEN** the client suspends, and `journalctl -t moonlightos-pad-sleep` says it suspended
+
+#### Scenario: Pad back within the grace period
+- **WHEN** the controller is switched off, or its receiver unplugged, and is back before the grace period ends
+- **THEN** the client stays awake, and the next time the controller is switched off the grace period starts again
+
+#### Scenario: Stream running
+- **WHEN** the controller is switched off during a stream
+- **THEN** the client stays awake, and the journal says a stream was running
+
+#### Scenario: Maintenance or SSH
+- **WHEN** the controller is switched off while maintenance mode is on or an SSH session is open
+- **THEN** the client stays awake, and the journal says why
+
+### Requirement: Sleep right away after a Home-button hold
+In `console` mode, when the Home button of the configured controller has been held for at least
+`power_guide_hold_sec` seconds (default 3) and the controller is gone within 15 s after that, the client SHALL
+suspend without the grace period, unless maintenance mode or an SSH session blocks it. A running stream SHALL
+NOT block it: the client SHALL end the stream first (back to the menu, or to the loading screen with a start
+app). [HW] (AC-POWER-GUIDE-SLEEP)
+
+#### Scenario: Hold until the pad switches off
+- **WHEN** the operator holds Home in the menu until the controller switches itself off
+- **THEN** the client plays the power sound and suspends within 5 s of the controller going off, and the journal says it was a Home-button request
+
+#### Scenario: Short press
+- **WHEN** the operator presses Home for less than `power_guide_hold_sec` seconds
+- **THEN** nothing changes: the press reaches Moonlight as usual and no suspend is requested
+
+#### Scenario: Pad switches off by itself
+- **WHEN** the controller switches itself off after inactivity, without a Home hold
+- **THEN** the normal grace period applies, and it does not run while a stream is running
+
+#### Scenario: Hold during a stream
+- **WHEN** the operator holds Home during a stream until the controller switches off
+- **THEN** the client ends the stream, shows the Moonlight menu (or the loading screen with a start app), plays the power sound and suspends within 10 s of the controller going off, and the journal says it ended a stream for a Home-button request
+
+#### Scenario: Next resume after a hold during a stream
+- **WHEN** the client resumes after suspending for a Home hold during a stream, with a start app configured
+- **THEN** the loading screen shows and the start app streams as after any other resume, and no "Connection terminated" dialog is shown
+
+#### Scenario: Hold with a guard on
+- **WHEN** the operator holds Home until the controller switches off while maintenance mode is on or someone is logged in over SSH
+- **THEN** the client stays awake, a running stream is not ended, and the journal says what blocked the suspend
+
+### Requirement: Sleep when the host goes away during a stream
+In `console` mode, when a stream ends with a lost connection (Moonlight logs `Connection terminated` with a
+non-zero code) and the Sunshine host then does not answer on its HTTP port for `power_host_sleep_wait_sec`
+seconds without a break (default 30), the client SHALL end the stream (the Moonlight menu, or the loading screen
+when a start app is configured) and suspend, unless maintenance mode is on, someone is logged in over SSH, or a
+new stream has started. [HW] (AC-POWER-HOST-SLEEP)
+
+#### Scenario: Host put to sleep from the stream
+- **WHEN** the operator chooses "Sleep" in Steam Big Picture on the host during a stream
+- **THEN** about `power_host_sleep_wait_sec` seconds after Moonlight reports the lost connection, the client shows the menu (or the loading screen with a start app), plays the power sound, sends the sleep event and suspends, and `journalctl -t moonlightos-host-sleep` says the host stopped answering
+
+#### Scenario: Stream ended on purpose
+- **WHEN** the operator quits the stream with the controller, or the app on the host closes
+- **THEN** the client stays awake and does not suspend
+
+#### Scenario: Host answers again in time
+- **WHEN** a stream is lost and the host answers on its HTTP port before `power_host_sleep_wait_sec` seconds have passed
+- **THEN** the client stays awake, and the journal says the host is back
+
+#### Scenario: Guard on
+- **WHEN** a stream is lost and the host stops answering while maintenance mode is on or someone is logged in over SSH
+- **THEN** the client stays awake, and the journal says what kept it awake
+
+#### Scenario: Host off while the menu is shown
+- **WHEN** the host goes away while no stream is running
+- **THEN** this requirement does nothing; the client sleeps only through pad sleep
