@@ -51,4 +51,5 @@ systemctl status prometheus-node-exporter skylab-metrics
 | --- | --- |
 | The homelab gets a timeout, the machine itself an answer | The asking address is not in `metrics_scrapers`, or the firewall between the networks |
 | `skylab_*` is missing or old | `journalctl -u skylab-metrics` |
-| `node_scrape_collector_success 0` | `journalctl -u prometheus-node-exporter` |
+| `node_scrape_collector_success 0` for `pressure` only | Normal: Debian's kernel does not measure waiting for interrupts. The values for CPU, disk and memory are there; leave `pressure` out of an alert |
+| The same for another collector | `journalctl -u prometheus-node-exporter` |
