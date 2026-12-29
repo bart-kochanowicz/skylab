@@ -1,0 +1,12 @@
+---
+# A daily restic snapshot to the homelab's server (docs/recovery.md). Any host, whatever its groups.
+- name: Validate the backup settings
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Install the backup
+  ansible.builtin.include_tasks: install.yml
+  when: backup_repository != ''
+
+- name: Remove the backup
+  ansible.builtin.include_tasks: remove.yml
+  when: backup_repository == ''

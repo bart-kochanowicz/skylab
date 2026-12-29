@@ -1,0 +1,99 @@
+---
+- name: Install restic
+  ansible.builtin.apt:
+    name: [restic, python3]
+    state: present
+
+- name: Create the backup user
+  ansible.builtin.user:
+    name: "{{ backup_user }}"
+    system: true
+    home: /nonexistent
+    create_home: false
+    shell: /usr/sbin/nologin
+    password: "!"
+
+- name: Create the directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ backup_config_dir | dirname }}"
+    - "{{ backup_config_dir }}"
+    - "{{ backup_lib_dir }}"
+
+- name: Write the backup's credentials
+  ansible.builtin.import_tasks: credentials.yml
+
+- name: Install the settings
+  ansible.builtin.template:
+    src: "{{ item.name }}.j2"
+    dest: "{{ backup_config_dir }}/{{ item.name }}"
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { name: environment, mode: "0600" }
+    - { name: paths, mode: "0644" }
+    - { name: excludes, mode: "0644" }
+    - { name: warn-days, mode: "0644" }
+
+- name: Install the CA of the server
+  ansible.builtin.copy:
+    content: "{{ backup_ca_certificate | trim }}\n"
+    dest: "{{ backup_config_dir }}/ca.crt"
+    owner: root
+    group: root
+    mode: "0644"
+  when: backup_ca_certificate != ''
+
+- name: Remove the CA of an earlier server
+  ansible.builtin.file:
+    path: "{{ backup_config_dir }}/ca.crt"
+    state: absent
+  when: backup_ca_certificate == ''
+
+- name: Install the programs of the backup
+  ansible.builtin.copy:
+    src: "{{ item.name }}"
+    dest: "{{ item.dir }}/{{ item.name }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - { name: backup-run, dir: "{{ backup_lib_dir }}" }
+    - { name: backup-databases, dir: "{{ backup_lib_dir }}" }
+    - { name: skylab-restic, dir: /usr/local/sbin }
+
+- name: Install the units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ backup_units }}"
+  notify:
+    - Reload systemd for the backup
+    - Restart the backup timer
+
+- name: Say at login when the last backup is too old
+  ansible.builtin.copy:
+    src: motd-backup
+    dest: /etc/update-motd.d/96-skylab-backup
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Load the units
+  ansible.builtin.meta: flush_handlers
+
+- name: Start the timer
+  ansible.builtin.systemd_service:
+    name: skylab-backup.timer
+    enabled: true
+    state: started
+  when: not ansible_check_mode

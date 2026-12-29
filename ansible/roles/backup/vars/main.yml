@@ -1,0 +1,8 @@
+---
+backup_user: skylab-backup
+backup_config_dir: /etc/skylab/backup
+backup_lib_dir: /usr/local/lib/skylab
+backup_state_dir: /var/lib/skylab-backup
+backup_databases_dir: /var/lib/skylab-backup-databases
+backup_agent_home: "/home/{{ backup_agent_user }}"
+backup_units: [skylab-backup.timer, skylab-backup.service, skylab-backup-databases.service]

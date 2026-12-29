@@ -82,8 +82,11 @@ It never runs `forget` or `prune`, and has no setting for it. The homelab prunes
 issue asks for the server's append-only mode, so that not even root here can delete old backups. That needs a second
 server process there, because the option applies to a whole server; it is a wish, not a condition.
 
-For pruning, the homelab needs the repository password too. With `--keep-within` rules, snapshots with forged dates
-cannot push out good ones; restic's documentation recommends this for append-only repositories.
+The homelab's plan (homelab#319) grants it: a second server for this machine alone, and pruning there. It keeps every
+snapshot of the last 30 days, then one a month. The issue had proposed 7 daily, 4 weekly and 3 monthly; a test there
+showed that snapshots with forged dates push out every good one under those rules.
+
+For pruning, the homelab needs the repository password too.
 
 ### 6. The repository is created by hand
 
@@ -94,8 +97,10 @@ empty history and report success. It fails with a message that names the command
 
 - Every day at 04:30 *(setting)*, after a night with the machine off at the next boot. At the lowest CPU and disk
   priority, so a stream does not notice it. Not tied to the gaming session.
-- Restic itself repeats failed requests for minutes. After a failed run systemd starts it again twice, half an hour
-  apart. A wrong password or a missing repository is not tried again.
+- Restic itself repeats failed requests for minutes. After a failed run systemd starts it again twice, a quarter of an
+  hour apart. A wrong password or a missing repository is not tried again.
+- One run may take 35 minutes, so the last one ends before 07:00. On Sundays the server then closes for its check, which
+  fails if a backup is still at work. A run that is cut off keeps what it has uploaded, and the next one goes on from there.
 - Restic reports files that vanished while it read them as an incomplete snapshot. With agents at work this happens. The
   snapshot stays, and the run counts as failed until a repetition gets everything.
 - Nothing waits for the job, and it does not delay a shutdown for longer than restic needs to stop.
@@ -140,5 +145,4 @@ Rollback: empty `backup_repository` and run the playbook. The snapshots stay on 
 
 ## Open Questions
 
-- Whether the server gets an append-only mode, and how long it keeps snapshots: the homelab's decision. The issue
-  proposes 7 daily, 4 weekly and 3 monthly, as for its applications.
+- None here. The server's size limit and the password for pruning are open in homelab#319.

@@ -2,8 +2,8 @@
 
 How the MoonlightOS console grows into Skylab, an always-on hub for game streaming, AI agents and
 remote development. S2 is built, and S3 and S4 are on the machine; their open checks are in the `tasks.md` of their
-changes. S6 is proposed (`add-backup`), before S5, because it needs no measurements with a stream. **S5 to S9 are
-planned, not built.** What exists today and how the parts fit together: [`architecture.md`](architecture.md). References
+changes. S6 is built (`add-backup`) and waits for its server; it came before S5, because it needs no
+measurements with a stream. **S5 and S7 to S9 are planned, not built.** What exists today and how the parts fit together: [`architecture.md`](architecture.md). References
 D1 to D12 are decisions in the design of the OpenSpec change `evolve-moonlightos-into-skylab`.
 
 Phases are numbered S1 to S9, so they are not confused with phases 0 to 3 of
@@ -159,18 +159,17 @@ Acceptance [HW]: the runs are 10 minutes at 4K60, as in the implementation plan.
 | --- | --- |
 | Objective | A dead disk costs an evening, not work |
 | Motivation | Unpushed branches and T3 Code's history exist only on one SSD |
-| Scope | An encrypted restic client for the classes marked "backed up" in S3, with its own repository and credentials; a consistent copy of T3 Code's database; the kiosk user's Moonlight configuration (pairing); a recovery guide for a broken system, a dead disk, new hardware, a bad change and a failed update; a restore test |
+| Change | `add-backup`; how it works and how to restore: [`recovery.md`](recovery.md) |
+| Scope | An encrypted restic client for the classes marked "backed up" in S3, with its own repository and credentials; a consistent copy of the agents' databases; the kiosk user's Moonlight configuration (pairing); a recovery guide; a restore test |
 | Non-goals | Disk images; backing up caches or credentials; the backup server |
 | Dependencies | S4. The server side below |
-| Homelab | A repository and credentials for this client; its backup server and firewall accept the client (today only the cluster's nodes may connect); a decision on append-only access and who prunes |
-| Risks | The client could delete its backups: append-only if the server supports it. A backup nobody restored: the restore test is an acceptance criterion |
-| Local validation | Render tests; the list of included and excluded paths is asserted; no secret in the output |
-| Rollback | Disable the timer; the repository on the server stays |
+| Homelab | homelab#318: a repository and credentials for this client; its server and firewall accept the client; pruning there; append-only access if possible |
+| Risks | The client could delete its backups: it never does, and append-only access would make it impossible. A backup nobody restored: the restore test is an acceptance criterion |
+| Local validation | `ansible/tests/backup-container/run.sh`: the role against a real server, with a restore; render and helper tests |
+| Rollback | An empty `backup_repository`; the snapshots on the server stay |
 
-| ID | Criterion |
-| --- | --- |
-| AC-SKY-RESTORE | A T3 Code thread, an unpushed branch and an uncommitted worktree come back from a backup on a clean Debian 13 virtual machine [HW] |
-| AC-SKY-REBUILD | Clean Debian installation, playbook and restore bring the machine back, with the time recorded [HW] |
+Acceptance: the AC-SKY-* criteria of S6 are in
+[`implementation-plan.md`](implementation-plan.md#platform-phase-s6-backup-and-recovery--local--hw).
 
 ## S7: Observability
 
@@ -237,7 +236,7 @@ homelab change that touches Skylab (address, DNS, firewall, webhook) gets an iss
 | S2 | none | the webhook and its automation are in place |
 | S3 | none | agents need no private service, and the machine refuses their traffic itself |
 | S4 | none for the laptop; a rule and a route for each further device | in place for the laptop: SSH rule and route over the VPN (homelab PRs #287 and #290), with key login and a port forward to loopback tested from outside |
-| S6 | backup repository, credentials, server and firewall access | the server accepts only the cluster's nodes |
+| S6 | backup repository, credentials, server and firewall access | requested on 2026-12-29 (homelab#318); the server accepts only the cluster's nodes |
 | S7 | scrape rule or authenticated endpoint, dashboards, alerts | ingress is denied by default |
 | S8 | network, zone, switch port, reservation, DNS, firewall rules, ARP entry | planned in homelab issue #289; the network does not exist yet and waits for the managed switch |
 | S9 | reservation for the new network card | not needed yet |

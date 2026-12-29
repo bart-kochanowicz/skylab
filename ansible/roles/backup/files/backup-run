@@ -1,0 +1,46 @@
+#!/bin/bash
+# Managed by Ansible (Skylab). Sends one restic snapshot; run by skylab-backup.service, which hands over the
+# passwords and the settings. Argument "databases": copies of databases are expected.
+#
+# Ends like restic: 10 no repository, 12 wrong password. 3 is an incomplete snapshot.
+set -uo pipefail
+
+config="${SKYLAB_BACKUP_CONFIG:-/etc/skylab/backup}"
+databases="${SKYLAB_BACKUP_DATABASES:-/var/lib/skylab-backup-databases}"
+export RESTIC_PASSWORD_FILE="$CREDENTIALS_DIRECTORY/password" RESTIC_CACHE_DIR="$CACHE_DIRECTORY"
+RESTIC_REST_PASSWORD="$(<"$CREDENTIALS_DIRECTORY/http-password")" || exit 1
+export RESTIC_REST_PASSWORD
+
+# Restic counts a path that does not exist as an error, but most tools create theirs at the first use.
+present=()
+while IFS= read -r path; do
+    if [[ -e $path || -L $path ]]; then
+        present+=("$path")
+    else
+        echo "Not there, skipped: $path"
+    fi
+done <"$config/paths"
+if [[ ${#present[@]} -eq 0 ]]; then
+    echo "None of the paths in $config/paths exists: nothing to save." >&2
+    exit 1
+fi
+
+# --group-by host: compare with the last snapshot also when the list of paths has changed.
+printf '%s\n' "${present[@]}" | restic backup --files-from-verbatim - --exclude-file "$config/excludes" \
+    --exclude-caches --group-by host --no-scan
+status=$?
+case $status in
+0) ;;
+3) echo "Some files could not be read. The snapshot has everything else." >&2 ;;
+10) echo "There is no repository. Create it once: sudo skylab-restic init" >&2 ;;
+12) echo "The repository has another password than backup_password." >&2 ;;
+*) echo "restic ended with status $status." >&2 ;;
+esac
+[[ $status -eq 0 ]] || exit "$status"
+
+# Written at the end of skylab-backup-databases.service, which has just run.
+if [[ ${1:-} == databases && -z $(find "$databases/complete" -mmin -60 2>/dev/null) ]]; then
+    echo "The databases were not copied: journalctl -u skylab-backup-databases. The snapshot has everything else." >&2
+    exit 1
+fi
+touch "$STATE_DIRECTORY/last-success"

@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Managed by Ansible (Skylab). Copies SQLite databases that are in use; run by skylab-backup-databases.service.
+
+    backup-databases TARGET HOME PATTERN...
+
+Every database below HOME that matches a pattern is copied to the same relative path below TARGET, in one consistent
+state, and the copy is checked. TARGET/complete exists afterwards only if all copies are good.
+"""
+
+import glob
+import os
+import shutil
+import sqlite3
+import sys
+import urllib.parse
+
+
+def connect(path, options):
+    return sqlite3.connect(f"file:{urllib.parse.quote(path)}?{options}", uri=True, timeout=60)
+
+
+def copy(source, target):
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    # Not read-only: SQLite needs its -shm file for a database with a write-ahead log, and may have to create it.
+    live = connect(source, "mode=rw")
+    try:
+        saved = sqlite3.connect(target)
+        try:
+            # All pages in one step: a writer cannot make it start again.
+            live.backup(saved, pages=-1)
+        finally:
+            saved.close()
+    finally:
+        live.close()
+    # Nobody else has the copy, so no files for a write-ahead log beside it.
+    saved = connect(target, "immutable=1")
+    try:
+        result = saved.execute("PRAGMA quick_check").fetchall()
+    finally:
+        saved.close()
+    if result != [("ok",)]:
+        raise sqlite3.DatabaseError(f"the copy is damaged: {result[0][0]}")
+
+
+def main(target, home, patterns):
+    for entry in os.scandir(target):
+        if entry.is_dir(follow_symlinks=False):
+            shutil.rmtree(entry.path)
+        else:
+            os.unlink(entry.path)
+    failed = False
+    sources = {path for pattern in patterns for path in glob.glob(os.path.join(glob.escape(home), pattern))}
+    for source in sorted(sources):
+        name = os.path.relpath(source, home)
+        # T3 Code keeps an empty one as a lock.
+        if os.path.islink(source) or not os.path.isfile(source) or os.path.getsize(source) == 0:
+            continue
+        copied = os.path.join(target, name)
+        try:
+            copy(source, copied)
+        except (sqlite3.Error, OSError) as error:
+            print(f"{name}: not copied: {error}", file=sys.stderr)
+            if os.path.exists(copied):
+                os.unlink(copied)
+            failed = True
+        else:
+            print(f"{name}: {os.path.getsize(copied)} bytes")
+    if failed:
+        return 1
+    with open(os.path.join(target, "complete"), "w", encoding="utf-8"):
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1], sys.argv[2], sys.argv[3:]))

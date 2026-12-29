@@ -365,6 +365,17 @@ OpenSpec change `add-t3code`; how it works: [`t3code.md`](t3code.md).
 | AC-SKY-T3-UPDATE | An update keeps threads and settings, and the documented way back restores the data saved before it | [LOCAL] on a disposable machine; [HW] at the next release |
 | AC-SKY-T3-REBOOT | What happens to a running thread after a reboot is recorded, not assumed | [HW] |
 
+## Platform phase S6: backup and recovery  [LOCAL] + [HW]
+
+OpenSpec change `add-backup`; how it works: [`recovery.md`](recovery.md). "Container" is
+`ansible/tests/backup-container/run.sh`: the role with a real systemd against restic's REST server.
+
+| ID | Criterion | How to check |
+| --- | --- | --- |
+| AC-SKY-BACKUP | A snapshot reaches the homelab's server every night, holds no sign-in, and does not disturb a stream. A failed or missing backup shows at the SSH login | [LOCAL] container, `ansible/tests/test-motd-backup.py`; [HW] two nights, with time and size |
+| AC-SKY-RESTORE | A T3 Code thread, an unpushed branch and an uncommitted worktree come back from a backup on a clean Debian 13 virtual machine | [LOCAL] container, `ansible/tests/test-backup-databases.py`; [HW] with the real server and data |
+| AC-SKY-REBUILD | Clean Debian installation, playbook and restore bring the machine back, with the time recorded | [HW] |
+
 ## Recovery from a hang  [LOCAL] + [HW]
 
 OpenSpec change `add-hardware-watchdog`, taken out of S2; what to do after one:

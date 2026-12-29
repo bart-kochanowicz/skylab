@@ -1,0 +1,49 @@
+---
+# Included by main.yml and by tests/render-platform.yml, so the asserts are checked offline too. The messages
+# name settings, never a password.
+- name: Validate the backup's server
+  ansible.builtin.assert:
+    that:
+      - backup_repository is string
+      - backup_repository is match('^rest:https://[A-Za-z0-9.:\[\]-]+/[A-Za-z0-9._~/-]*$')
+      - backup_http_user is match('^[A-Za-z0-9._-]+$')
+      - backup_http_password is match('^\S{16,}$')
+      - backup_password is match('^\S{20,}$')
+      - backup_password != backup_http_password
+      - backup_ca_certificate == '' or backup_ca_certificate is search('-----BEGIN CERTIFICATE-----')
+    fail_msg: >-
+      backup_repository must be empty or rest:https://<server>/<path> without a login in it. With a repository,
+      backup_http_user is needed, backup_http_password with at least 16 characters, backup_password with at least 20
+      and different from it, all without spaces, and backup_ca_certificate empty or a certificate in PEM format.
+    quiet: true
+  when: backup_repository != ''
+  no_log: true
+
+- name: Validate what is saved
+  ansible.builtin.assert:
+    that:
+      - backup_agent_user == '' or backup_agent_user is match('^[a-z_][a-z0-9_-]*$')
+      - backup_agent_user != 'root'
+      - backup_agent_user != '' or backup_agent_paths | length + backup_agent_databases | length == 0
+      - backup_agent_paths | length + backup_gaming_paths | length > 0
+      - backup_agent_home_lists | select('match', '^/') | list | length == 0
+      - backup_agent_home_lists | select('search', '(^|/)[.][.](/|$)|\n') | list | length == 0
+      - backup_agent_databases | reject('match', '^[A-Za-z0-9 ._*/-]+$') | list | length == 0
+      - backup_gaming_paths | reject('match', '^/[^\n]+$') | list | length == 0
+      - backup_exclude_names | reject('match', '^[^/\n]+$') | list | length == 0
+    fail_msg: >-
+      backup_agent_paths, backup_agent_databases and backup_agent_excludes are paths in the home of backup_agent_user,
+      without a leading slash or "..", databases with letters, digits, spaces and ._*/- only. backup_gaming_paths are
+      absolute paths, and backup_exclude_names names without a slash. At least one path is needed.
+    quiet: true
+  vars:
+    backup_agent_home_lists: "{{ backup_agent_paths + backup_agent_databases + backup_agent_excludes }}"
+  when: backup_repository != ''
+
+- name: Validate when the backup runs
+  ansible.builtin.assert:
+    that:
+      - backup_time is match('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+      - backup_warn_days | string is match('^[1-9][0-9]*$')
+    fail_msg: backup_time must be a time in quotes, such as "04:30", and backup_warn_days a number of days from 1.
+    quiet: true

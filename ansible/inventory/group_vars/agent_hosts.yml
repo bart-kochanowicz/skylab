@@ -12,3 +12,38 @@
 # one address, protocol and port each; real addresses belong in host_vars:
 #   - { address: 192.0.2.30, protocol: tcp, port: 443 }
 agent_host_egress_allow: []
+
+# --- Backup ------------------------------------------------------------------------
+# Paths in the agent user's home (docs/recovery.md). No sign-ins: not ~/.config/gh, ~/.claude.json,
+# ~/.claude/.credentials.json, ~/.codex/auth.json or ~/.t3/userdata/secrets.
+backup_agent_user: agent
+backup_agent_paths:
+  - src
+  - .gitconfig
+  - .t3/worktrees
+  - .t3/userdata
+  - .t3/service.env
+  - .claude/projects
+  - .claude/file-history
+  - .claude/settings.json
+  - .claude/CLAUDE.md
+  - .claude/agents
+  - .claude/commands
+  - .claude/skills
+  - .codex/sessions
+  - .codex/archived_sessions
+  - .codex/config.toml
+  - .codex/AGENTS.md
+  - .codex/skills
+  - .config/opencode
+  - .local/share/opencode/storage
+backup_agent_excludes:
+  - .t3/userdata/secrets
+  - .t3/userdata/logs
+  - .t3/userdata/provider-processes
+  - .t3/userdata/server-browser
+  - .t3/userdata/server-runtime.json
+backup_agent_databases:
+  - .t3/userdata/*.sqlite
+  - .codex/*.sqlite
+  - .local/share/opencode/*.db

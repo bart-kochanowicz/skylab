@@ -53,7 +53,7 @@ flowchart TB
   net --> core
   core -->|port forward| agents
   agents --> cloud
-  agents -.->|S6| bak
+  agents -->|snapshots| bak
   core -.->|S7| mon
 ```
 
@@ -66,7 +66,8 @@ flowchart TB
 | Agent host | `agent_host` | unprivileged user, workspace, network rules, limits ([`agent-host.md`](agent-host.md)) | in use (S3) |
 | Agent tools | in `agent_host` | rootless Podman, `aqua`, Node.js, pnpm, uv, GitHub CLI, Claude Code, Codex, OpenCode ([`agent-host.md`](agent-host.md#tools)) | in use (S3) |
 | T3 Code | `t3code` | starts agents and shows them on the laptop ([`t3code.md`](t3code.md)) | running, agents signed in (S4) |
-| Operations | `backup`, `observability` | clients of the homelab's backup and monitoring | planned, S6 and S7 |
+| Backup | `backup` | daily encrypted snapshot of the agents' work and the pairing ([`recovery.md`](recovery.md)) | built, off until the homelab has a repository (S6) |
+| Monitoring | `observability` | client of the homelab's monitoring | planned, S7 |
 
 - The five MoonlightOS roles are one unit. They read each other's variables, share `/etc/moonlightos`
   and notify each other's handlers. `hardware` is one of them because it installs only what the
@@ -148,7 +149,7 @@ infrastructure.
 | Remote access | accepts SSH | WireGuard, routes and the firewall rule that lets a device in |
 | TV and gaming PC | wakes both, streams from the PC, reports power events | Home Assistant's automation: TV input and power, PC sleep and wake |
 | Agents, T3 Code | everything on the machine, also what agents may reach from it | nothing for the laptop |
-| Backups *(planned)* | what is saved, when, and the restore test | the server, storage, access for this machine |
+| Backups | what is saved, when, and the restore test | the server, storage, access for this machine, pruning |
 | Monitoring *(planned)* | exporter, log agent, what may leave the machine | storage, dashboards, alerts |
 
 Skylab runs no VPN, tags no VLANs and publishes nothing to the Internet. Changing that needs its own
@@ -227,15 +228,15 @@ manages it.
 | Inputs | `ansible_host`, and names or addresses in `kiosk_start_host`, `kiosk_sunshine_host` and `power_events_url` |
 | When DHCP or DNS is down | a PC given by address still streams while the lease is valid; one given by name does not, and events fail and are logged |
 
-### Backup *(planned, S6)*
+### Backup
 
 | | |
 | --- | --- |
-| Skylab owns | the client: what is saved and when, encryption, the restore test |
-| Homelab owns | the backup server, a repository and credentials for this machine, firewall access, pruning |
-| Direction and format | Skylab → backup server, encrypted restic snapshots |
-| Inputs | repository URL and credentials, in the private inventory |
-| When the server is down | the run fails, is logged and is tried again at the next schedule; nothing else depends on it |
+| Skylab owns | the client: what is saved and when, encryption, the restore test: role `backup`, [`recovery.md`](recovery.md) |
+| Homelab owns | the backup server, a repository and login for this machine, firewall access, pruning, checks of the stored data |
+| Direction and format | Skylab → backup server, encrypted restic snapshots over HTTPS. Skylab only adds snapshots and works with an append-only server |
+| Inputs | `backup_repository`, `backup_http_user`, `backup_http_password`, `backup_password`, `backup_ca_certificate`, in the private inventory |
+| When the server is down | the run fails, is logged, and is tried twice more and again the next night; after three days without a success the SSH login says so. Nothing else depends on it |
 
 ### Monitoring *(planned, S7)*
 

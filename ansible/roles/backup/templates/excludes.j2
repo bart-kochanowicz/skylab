@@ -1,0 +1,14 @@
+# Managed by Ansible (Skylab). Patterns of restic: a name matches everywhere.
+{% for name in backup_exclude_names %}
+{{ name }}
+{% endfor %}
+{% for path in backup_agent_excludes %}
+{{ backup_agent_home }}/{{ path }}
+{% endfor %}
+# The live databases; their copies are in {{ backup_databases_dir }}.
+{% for path in backup_agent_databases %}
+{{ backup_agent_home }}/{{ path }}
+{{ backup_agent_home }}/{{ path }}-wal
+{{ backup_agent_home }}/{{ path }}-shm
+{{ backup_agent_home }}/{{ path }}-journal
+{% endfor %}
