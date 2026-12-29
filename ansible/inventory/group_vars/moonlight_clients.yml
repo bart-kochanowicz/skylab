@@ -114,3 +114,7 @@ power_events_on_sleep: true
 # Moonlight's configuration with the pairing (docs/recovery.md). Off until host_vars name a repository.
 backup_gaming_paths:
   - /home/moonlight/.config/Moonlight Game Streaming Project
+
+# --- Metrics (platform phase S7) --------------------------------------------------------------
+# Units whose state is reported (docs/monitoring.md). Off until host_vars name who may ask.
+metrics_gaming_units: [moonlightos-session.target, moonlight-kiosk.service, moonlightos-console.service]

@@ -3,7 +3,8 @@
 #   moonlight_clients   MoonlightOS, the gaming subsystem: a Moonlight Qt kiosk on the TV
 #   agent_hosts         an account for AI agents, with network rules and limits (docs/agent-host.md),
 #                       and T3 Code in it (docs/t3code.md)
-# Last, for every host: the backup, off until the inventory names a repository (docs/recovery.md).
+# Last, for every host: the backup, off until the inventory names a repository (docs/recovery.md), and the metrics, off
+# until it names who may ask for them (docs/monitoring.md).
 #
 #   ansible-playbook site.yml                  # full run
 #   ansible-playbook site.yml --tags kiosk     # one role
@@ -57,3 +58,10 @@
   roles:
     - role: backup
       tags: [backup]
+
+- name: Configure the metrics
+  hosts: moonlight_clients:agent_hosts
+  become: true
+  roles:
+    - role: metrics
+      tags: [metrics]

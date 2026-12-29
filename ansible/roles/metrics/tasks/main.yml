@@ -1,0 +1,12 @@
+---
+# Metrics for the homelab's Prometheus (docs/monitoring.md). Any host, whatever its groups.
+- name: Validate the metrics settings
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Install the metrics
+  ansible.builtin.include_tasks: install.yml
+  when: metrics_scrapers | length > 0
+
+- name: Remove the metrics
+  ansible.builtin.include_tasks: remove.yml
+  when: metrics_scrapers | length == 0

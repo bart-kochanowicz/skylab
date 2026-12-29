@@ -389,6 +389,17 @@ OpenSpec change `add-backup`; how it works: [`recovery.md`](recovery.md). "Conta
 | AC-SKY-RESTORE | A T3 Code thread, an unpushed branch and an uncommitted worktree come back from a backup on a clean Debian 13 virtual machine | [LOCAL] container, `ansible/tests/test-backup-databases.py`; [HW] with the real server and data |
 | AC-SKY-REBUILD | Clean Debian installation, playbook and restore bring the machine back, with the time recorded | [HW] |
 
+## Platform phase S7: observability  [LOCAL] + [HW]
+
+OpenSpec change `export-machine-metrics`; how it works: [`monitoring.md`](monitoring.md). "Container" is
+`ansible/tests/metrics-container/run.sh`.
+
+| ID | Criterion | How to check |
+| --- | --- | --- |
+| AC-SKY-MON-DOWN | With no request for a day, gaming, agents and the backup work, and nothing fills up | [HW] |
+| AC-SKY-MON-PRIVATE | A marker in a prompt, a terminal, a file name and a unit's name is not in the metrics, and an address that is not listed gets no answer | [LOCAL] container, `ansible/tests/test-metrics.py`; [HW] on the machine |
+| AC-SKY-MON-ALERT | T3 Code stops, and an alert from the homelab arrives | [HW] |
+
 ## Recovery from a hang  [LOCAL] + [HW]
 
 OpenSpec change `add-hardware-watchdog`, taken out of S2; what to do after one:

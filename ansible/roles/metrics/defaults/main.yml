@@ -1,0 +1,16 @@
+---
+# Metrics of the machine, for a Prometheus server that asks for them (docs/monitoring.md). Off while metrics_scrapers is
+# empty.
+
+# Addresses that may ask, one by one: as the machine sees them, so for a server in a cluster those of its nodes.
+# They belong in host_vars, which Git ignores.
+metrics_scrapers: []
+metrics_port: 9100
+
+# --- What is reported about services -----------------------------------------------------
+# An allow-list of systemd units. The groups add theirs in inventory/group_vars.
+metrics_units: [ssh.service, skylab-backup.service, skylab-backup.timer]
+metrics_gaming_units: []
+metrics_agent_units: []
+# Services of a user's own systemd, which the exporter cannot see: only whether they run.
+metrics_user_services: []

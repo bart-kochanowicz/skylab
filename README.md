@@ -12,7 +12,8 @@ phases:
 | AI agents and remote development | T3 Code and coding agents on the machine, used from a laptop | in place: an account with a boundary around it and its tools ([`docs/agent-host.md`](docs/agent-host.md)), and T3 Code with the agents signed in ([`docs/t3code.md`](docs/t3code.md)). Some checks are open (S4) |
 
 A daily encrypted backup of the agents' work is built and still switched off, until the homelab has a place for it:
-[`docs/recovery.md`](docs/recovery.md), which also says how to rebuild the machine.
+[`docs/recovery.md`](docs/recovery.md), which also says how to rebuild the machine. The same goes for its metrics:
+[`docs/monitoring.md`](docs/monitoring.md).
 
 How the parts fit together, what the homelab around it provides, and which name belongs to what:
 [`docs/architecture.md`](docs/architecture.md).
@@ -210,6 +211,7 @@ docs/
   architecture.md             Skylab: subsystems, lifecycles, ownership, integration contracts, names
   roadmap.md                  Skylab's phases S1 to S9: scope, dependencies, criteria, rollback
   recovery.md                 the daily backup, restoring data, rebuilding the machine
+  monitoring.md               the metrics the machine reports, and to whom
   agent-host.md               the account for AI agents: use, tools, network rules, limits, SSH, updates
   ai-workflow.md              how changes flow through agents: OpenSpec loop, review gates, skills
   implementation-plan.md      MoonlightOS: phases, acceptance criteria, idempotency check, [HW] register
@@ -236,6 +238,7 @@ ansible/
   site.yml                    base on every host, then for the group moonlight_clients:
                               hardware → boot → moonlight → kiosk → power,
                               and for the group agent_hosts: agent_host → t3code; last the backup
+                              and the metrics
   inventory/hosts.example.yml example inventory (documentation addresses only)
   inventory/group_vars/       shared settings (bitrate, session type, ALSA PCM, package checksum,
                               boot screen, power)
@@ -245,6 +248,7 @@ ansible/
   roles/agent_host/           account for AI agents, its network rules, limits and tools
   roles/t3code/               T3 Code, which runs the agents, as a service of that account
   roles/backup/               daily encrypted restic snapshot to the homelab, off without a repository
+  roles/metrics/              metrics for the homelab's Prometheus, off until the inventory says who may ask
   roles/hardware/             i915 firmware, Mesa, iHD VA-API, tools, ALSA default → HDMI,
                               optional pinned TV EDID (scripts/make-tv-edid.py)
   roles/boot/                 hidden GRUB menu in text mode (Esc shows it), no GRUB text or cursor,
