@@ -12,6 +12,7 @@ Agents run code that nobody has read, so the account has a boundary around it:
 | Network | reaches the Internet and the DNS server; **nothing on private networks** and no IPv6 outside the machine |
 | Its own servers | reachable from the machine itself and through an SSH port forward, not from the home network |
 | Memory and processes | one limit for everything it runs; at the limit the kernel stops the largest process |
+| CPU | all of it while nobody else needs it; a stream comes first |
 | Without the network rules | its services do not run |
 
 It does not protect agents from each other, limit which Internet hosts they talk to, or stop a kernel exploit.
@@ -130,8 +131,12 @@ still works while the rules are missing, **without any network restriction**: us
 
 ## Limits
 
+**The CPU:** the account gets the time that no other user wants (`agent_host_cpu_weight: idle`). While somebody plays, the
+stream comes first; otherwise agents have all cores. A number instead of `idle` gives them a fixed share: 100 is the same as
+any other user's.
+
 `agent_host_memory_max`, `agent_host_swap_max` and `agent_host_tasks_max` apply to everything the account runs
-together. What it uses now, and how often a process was stopped (`oom_kill`):
+together. T3 Code sets limits of its own inside. What the account uses now, and how often a process was stopped (`oom_kill`):
 
 ```sh
 systemctl status user-1100.slice

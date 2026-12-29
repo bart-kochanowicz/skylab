@@ -2,9 +2,10 @@
 
 How the MoonlightOS console grows into Skylab, an always-on hub for game streaming, AI agents and
 remote development. S2 is built, and S3 and S4 are on the machine; their open checks are in the `tasks.md` of their
-changes. S6 is built (`add-backup`) and waits for its server; it came before S5, because it needs no
-measurements with a stream. **S5 and S7 to S9 are planned, not built.** What exists today and how the parts fit together: [`architecture.md`](architecture.md). References
-D1 to D12 are decisions in the design of the OpenSpec change `evolve-moonlightos-into-skylab`.
+changes. S5 is built (`prioritize-stream-over-agents`) and waits for runs with a stream. S6 is built
+(`add-backup`) and waits for its server. **S7 to S9 are planned, not built.** What exists today and how the
+parts fit together: [`architecture.md`](architecture.md). References D1 to D12 are decisions in the design of
+the OpenSpec change `evolve-moonlightos-into-skylab`.
 
 Phases are numbered S1 to S9, so they are not confused with phases 0 to 3 of
 [`implementation-plan.md`](implementation-plan.md), which remain the plan and record of the gaming
@@ -137,21 +138,18 @@ Workspace in the agent user's home:
 | --- | --- |
 | Objective | A stream stays smooth while agents build and test |
 | Motivation | Four cores and 8 GB are shared by a 4K60 stream and everything else |
-| Scope | Baseline measurements first; weights and memory limits per user slice (D8), with values per machine in the inventory; a gaming profile applied at session start and removed at session end; limits for parallel builds and containers |
+| Change | `prioritize-stream-over-agents` |
+| Scope | The agent account gets the CPU time that no other user wants, measured on the machine without a stream first; then runs with a stream |
+| Changed plan | No gaming profile that is switched on and off (D8): a fixed priority costs agents nothing while nobody plays, and cannot stay on after a crash |
 | Non-goals | Killing or freezing agents; a scheduler; limits without a measurement behind them |
-| Dependencies | S2 (session seam), S4 (real load) |
+| Dependencies | S4 (real load). The runs with a stream need somebody at the TV |
 | Homelab | None |
-| Risks | The gaming profile stays on after a crash: it is runtime-only and set again at each transition. Weights are not enough for the GPU or the memory bus: measured, then a CPU quota while playing |
-| Local validation | Render tests; a transition test with stubs that the profile is applied and removed |
-| Rollback | Empty the limit variables; the S3 baseline remains |
+| Risks | The CPU's order is not enough, because of heat, the memory bus or the graphics chip: measured, then a CPU quota bound to the session |
+| Local validation | Render tests; applying a changed value to a running slice, in a container |
+| Rollback | `agent_host_cpu_weight: 100` |
 
-Acceptance [HW]: the runs are 10 minutes at 4K60, as in the implementation plan.
-
-| ID | Criterion |
-| --- | --- |
-| AC-SKY-LOAD-STREAM | AC-STREAM-FPS, -DECODE, -JITTER and -SMOOTH pass while a repository build, a test suite with a headless browser and one agent run |
-| AC-SKY-LOAD-AGENT | The same load finishes during the stream, no more than *(measure)* times slower than in idle, and no agent is killed |
-| AC-SKY-LOAD-OOM | A process that takes all memory in the agent slice is stopped there; SSH logs in within 10 s and the stream goes on |
+Acceptance: the AC-SKY-* criteria of S5 are in
+[`implementation-plan.md`](implementation-plan.md#platform-phase-s5-resource-management--local--hw).
 
 ## S6: Backup and recovery
 

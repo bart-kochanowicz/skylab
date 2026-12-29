@@ -365,6 +365,19 @@ OpenSpec change `add-t3code`; how it works: [`t3code.md`](t3code.md).
 | AC-SKY-T3-UPDATE | An update keeps threads and settings, and the documented way back restores the data saved before it | [LOCAL] on a disposable machine; [HW] at the next release |
 | AC-SKY-T3-REBOOT | What happens to a running thread after a reboot is recorded, not assumed | [HW] |
 
+## Platform phase S5: resource management  [LOCAL] + [HW]
+
+OpenSpec change `prioritize-stream-over-agents`; how it works: [`agent-host.md`](agent-host.md#limits). Each run is
+10 minutes at 4K60, as for AC-STREAM-*. **The load**, as the agent user: `scripts/validate.sh` of this repository and
+`make -k validate` of the homelab's at the same time, from clones with their tools installed, started again until the run
+is over, beside one agent at work in T3 Code. Alone and one after the other they took 276 s and 295 s.
+
+| ID | Criterion | How to check |
+| --- | --- | --- |
+| AC-SKY-LOAD-STREAM | AC-STREAM-FPS, -DECODE, -JITTER and -SMOOTH pass while the load runs | [LOCAL] the setting; [HW] compare with a run without the load on the same evening |
+| AC-SKY-LOAD-AGENT | The load goes on during the stream and no agent is stopped; how much longer it takes is recorded | [HW] `memory.events` of the agent slice, the times |
+| AC-SKY-LOAD-OOM | During a stream, a process that takes all memory in the agent slice is stopped there; SSH logs in within 10 s and the stream goes on | [HW] |
+
 ## Platform phase S6: backup and recovery  [LOCAL] + [HW]
 
 OpenSpec change `add-backup`; how it works: [`recovery.md`](recovery.md). "Container" is

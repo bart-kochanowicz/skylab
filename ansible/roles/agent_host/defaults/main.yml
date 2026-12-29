@@ -22,10 +22,13 @@ agent_host_egress_allow: []
 # --- Limits ---------------------------------------------------------------------------
 # For everything the agent user runs, together. At the memory limit the kernel stops the largest process.
 # No MemoryHigh on purpose: it slows a runaway process down so much that it never gets to the limit, and
-# every other process of the account with it. Tuning against a stream is phase S5.
+# every other process of the account with it.
 agent_host_memory_max: 75%
 agent_host_swap_max: 2G
 agent_host_tasks_max: 4096
+# CPU time after every other user's: a stream does not wait for agents, and without one they have all cores.
+# "idle", or a weight from 1 to 10000 (100: the same share as every other user).
+agent_host_cpu_weight: idle
 
 agent_host_packages:
   - nftables

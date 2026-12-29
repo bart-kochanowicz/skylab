@@ -84,6 +84,9 @@
       - { name: backup of a home without a user, tasks: backup/tasks/validate.yml, vars: { backup_agent_user: "" } }
       - { name: time without quotes, tasks: backup/tasks/validate.yml, vars: { backup_time: 270 } }
       - { name: never warn, tasks: backup/tasks/validate.yml, vars: { backup_warn_days: 0 } }
+      - { name: CPU weight of nothing, tasks: agent_host/tasks/validate.yml, vars: { agent_host_cpu_weight: 0 } }
+      - { name: CPU weight above the maximum, tasks: agent_host/tasks/validate.yml, vars: { agent_host_cpu_weight: 10001 } }
+      - { name: CPU weight as another word, tasks: agent_host/tasks/validate.yml, vars: { agent_host_cpu_weight: low } }
       - name: user ID of another account
         tasks: agent_host/tasks/validate-account.yml
         vars: { agent_host_uid: 1000 }
@@ -154,6 +157,12 @@
         - agent_host/tasks/validate-account.yml
         - t3code/tasks/validate.yml
         - backup/tasks/validate.yml
+
+    - name: Accept a CPU weight as a number
+      ansible.builtin.include_tasks: "{{ roles_dir }}/agent_host/tasks/validate.yml"
+      vars:
+        agent_host_cpu_weight: "{{ item }}"
+      loop: [1, 100, 10000]
 
     - name: Refuse bad settings
       ansible.builtin.include_tasks: platform-refuse.yml
@@ -280,6 +289,7 @@
           - "'MemoryMax=75%' in user_slice"
           - "'MemorySwapMax=2G' in user_slice"
           - "'TasksMax=4096' in user_slice"
+          - "'CPUWeight=idle' in user_slice"
           - agent_account.groups == ''
           - agent_account.password == '!'
           - agent_account.append is not defined
