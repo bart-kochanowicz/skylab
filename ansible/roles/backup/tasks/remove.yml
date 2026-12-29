@@ -1,0 +1,24 @@
+---
+# Turned off, or never on. The snapshots stay on the server, and the packages and the user stay here.
+- name: Look for the timer of an earlier run
+  ansible.builtin.stat:
+    path: /etc/systemd/system/skylab-backup.timer
+  register: backup_timer_file
+
+- name: Stop the timer and a running backup
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: "{{ false if item is search('timer$') else omit }}"
+    state: stopped
+  loop: "{{ backup_units }}"
+  when: backup_timer_file.stat.exists
+
+- name: Remove the backup's files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ backup_units | map('regex_replace', '^', '/etc/systemd/system/') | list
+       + [backup_config_dir, backup_databases_dir, '/var/cache/skylab-backup', '/usr/local/sbin/skylab-restic',
+          backup_lib_dir ~ '/backup-run', backup_lib_dir ~ '/backup-databases', '/etc/update-motd.d/96-skylab-backup'] }}
+  notify: Reload systemd for the backup

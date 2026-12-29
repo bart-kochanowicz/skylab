@@ -133,18 +133,20 @@ ansible-playbook -i localhost, -c local tests/render-templates.yml || fail "rend
 step "render the platform roles and refuse bad settings"
 ansible-playbook -i localhost, -c local tests/render-platform.yml || fail "render platform"
 
-step "power event URL kept out of the output (check mode, --diff)"
-if secret_output="$(ansible-playbook -i localhost, -c local --check --diff tests/power-events-secret.yml 2>&1)"; then
-    if grep -q 'secret-id-must-not-be-shown' <<<"$secret_output"; then
-        printf '%s\n' "$secret_output"
-        fail "the power event URL appears in the Ansible output"
+step "secrets kept out of the output (check mode, --diff)"
+for secret_test in power-events-secret backup-secret; do
+    if secret_output="$(ansible-playbook -i localhost, -c local --check --diff "tests/$secret_test.yml" 2>&1)"; then
+        if grep -q 'must-not-be-shown' <<<"$secret_output"; then
+            printf '%s\n' "$secret_output"
+            fail "tests/$secret_test.yml: a secret appears in the Ansible output"
+        else
+            echo "$secret_test: not shown"
+        fi
     else
-        echo "URL not shown"
+        printf '%s\n' "$secret_output"
+        fail "tests/$secret_test.yml"
     fi
-else
-    printf '%s\n' "$secret_output"
-    fail "tests/power-events-secret.yml"
-fi
+done
 
 step "ansible-lint"
 if have ansible-lint; then

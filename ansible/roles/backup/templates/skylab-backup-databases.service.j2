@@ -1,0 +1,25 @@
+# Managed by Ansible (Skylab). As the owner of the databases, without the network. Started by skylab-backup.service.
+[Unit]
+Description=Skylab: consistent copies of the agents' databases
+
+[Service]
+Type=oneshot
+User={{ backup_agent_user if backup_agent_databases | length > 0 else backup_user }}
+StateDirectory={{ backup_databases_dir | basename }}
+StateDirectoryMode=0700
+UMask=0077
+{% if backup_agent_databases | length > 0 %}
+ExecStart={{ backup_lib_dir }}/backup-databases {{ backup_databases_dir }} {{ backup_agent_home }}{% for path in backup_agent_databases %} "{{ path }}"{% endfor %}
+
+{% else %}
+ExecStart=/bin/true
+{% endif %}
+TimeoutStartSec=5min
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=idle
+PrivateNetwork=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=full

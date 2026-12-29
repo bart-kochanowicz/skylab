@@ -38,7 +38,7 @@ None. `infrastructure-boundary` already says that the machine keeps working with
   from Debian.
 - **The machine:** one job at night at the lowest priority. No service is restarted, no other role changes.
 - **Homelab**, as an issue there: a repository and a login for this machine, access to the server from its network, and
-  pruning. The server accepts only the cluster's nodes today. Until this is done the role stays off.
+  pruning (homelab#318, #319). The server accepts only the cluster's nodes today. Until this is done the role stays off.
 - **The owner:** creates two passwords, and keeps the repository password somewhere else than on this machine. Without
   it nobody can read the backup, the homelab included.
 - **Out of scope:** the server, pruning and its schedule (homelab); alerts and metrics (S7); images of the disk; backups

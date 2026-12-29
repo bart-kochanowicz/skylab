@@ -1,0 +1,33 @@
+---
+# Daily encrypted backup with restic (docs/recovery.md). Off while backup_repository is empty.
+# The address and the passwords belong in host_vars, which Git ignores.
+
+# --- Server ----------------------------------------------------------------------------
+# rest:https://backup.example.com:8000/skylab/
+backup_repository: ""
+backup_http_user: ""
+backup_http_password: ""
+# Encrypts the snapshots. Without it nobody can read them, so keep it in a password manager too.
+backup_password: ""
+# The CA of the server's certificate, as PEM text. Empty: the CAs that Debian knows.
+backup_ca_certificate: ""
+
+# --- What is saved ---------------------------------------------------------------------
+# An allow-list, so a new tool's sign-in is not saved by accident. The groups fill it in, in inventory/group_vars.
+# Paths in the home of backup_agent_user, and databases there, as patterns. Databases are copied through SQLite.
+backup_agent_user: ""
+backup_agent_paths: []
+backup_agent_databases: []
+# Left out below backup_agent_paths: paths in the home, which may hold patterns.
+backup_agent_excludes: []
+# Absolute paths of the gaming client.
+backup_gaming_paths: []
+# Names that are left out everywhere: things a build makes again. Directories with a CACHEDIR.TAG are left out too.
+backup_exclude_names: [node_modules, .venv, .terraform, __pycache__]
+
+# --- When ------------------------------------------------------------------------------
+# With its repetitions a run can take until two and a quarter hours later. The server's maintenance, on Sundays from
+# 07:00, must not find one.
+backup_time: "04:30"
+# The login says so when the last success is older.
+backup_warn_days: 3

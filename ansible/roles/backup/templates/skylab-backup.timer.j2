@@ -1,0 +1,12 @@
+# Managed by Ansible (Skylab).
+[Unit]
+Description=Skylab: daily backup
+Documentation=https://github.com/bart-kochanowicz/skylab/blob/main/docs/recovery.md
+
+[Timer]
+OnCalendar=*-*-* {{ backup_time }}
+# After a night with the machine off: at the next boot.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

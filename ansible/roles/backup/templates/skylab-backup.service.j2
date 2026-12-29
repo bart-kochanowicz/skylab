@@ -1,0 +1,55 @@
+# Managed by Ansible (Skylab). docs/recovery.md
+[Unit]
+Description=Skylab: backup to the homelab
+Documentation=https://github.com/bart-kochanowicz/skylab/blob/main/docs/recovery.md
+Wants=network-online.target skylab-backup-databases.service
+After=network-online.target skylab-backup-databases.service
+# Three tries of at most 35 minutes with the databases, a quarter of an hour apart: over two and a quarter hours after
+# the start, before the server's weekly maintenance.
+StartLimitIntervalSec=6h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+ExecStart={{ backup_lib_dir }}/backup-run{{ ' databases' if backup_agent_databases | length > 0 else '' }}
+Restart=on-failure
+RestartSec=15min
+# No repository, wrong password: trying again does not help.
+RestartPreventExitStatus=10 12
+TimeoutStartSec=30min
+
+# Reads every file, writes none.
+User={{ backup_user }}
+AmbientCapabilities=CAP_DAC_READ_SEARCH
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+ProtectSystem=strict
+ProtectHome=read-only
+StateDirectory={{ backup_state_dir | basename }}
+CacheDirectory={{ backup_state_dir | basename }}
+CacheDirectoryMode=0700
+EnvironmentFile={{ backup_config_dir }}/environment
+LoadCredential=password:{{ backup_config_dir }}/password
+LoadCredential=http-password:{{ backup_config_dir }}/http-password
+
+# A stream and the agents come first.
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=idle
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Managed by Ansible (Skylab). Shown at every login over SSH until monitoring takes over (phase S7).
+success="${1:-/var/lib/skylab-backup/last-success}"
+days="$(cat "${2:-/etc/skylab/backup/warn-days}")" || exit 0
+if [ ! -e "$success" ]; then
+    echo "Skylab: there has been no successful backup yet. See docs/recovery.md."
+elif [ -z "$(find "$success" -mmin "-$((days * 1440))")" ]; then
+    echo "Skylab: the last successful backup was on $(date -r "$success" '+%Y-%m-%d at %H:%M'). See docs/recovery.md."
+fi
+exit 0

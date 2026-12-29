@@ -109,3 +109,8 @@ power_host_sleep_wait_sec: 10
 # Contract and an example automation: docs/home-assistant.md.
 power_events_on_wake: true
 power_events_on_sleep: true
+
+# --- Backup (platform phase S6) ---------------------------------------------------------------
+# Moonlight's configuration with the pairing (docs/recovery.md). Off until host_vars name a repository.
+backup_gaming_paths:
+  - /home/moonlight/.config/Moonlight Game Streaming Project

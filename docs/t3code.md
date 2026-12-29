@@ -130,7 +130,7 @@ t3 service status
 If the old version does not start, `t3 service status` names the log. It may not know a setting of the policy; then the
 administrator takes that setting out of `/etc/t3code/policy.json` until the next run of the playbook.
 
-Remove the copies when everything works.
+Remove the copies when everything works. The daily [backup](recovery.md) has the threads as well, once it is set up.
 
 **Claude Code, Codex and OpenCode** are pinned like the [other tools](agent-host.md#tools): raise the version there. Do not
 use **Update now** in T3 Code for them. It installs a second copy that the pins do not know.
@@ -139,7 +139,7 @@ use **Update now** in T3 Code for them. It installs a second copy that the pins 
 
 ```bash
 t3 uninstall          # the service and the program; keeps ~/.t3/userdata and ~/.t3/service.env
-rm -r ~/.t3           # the data as well: threads, settings, worktrees with unpushed work
+rm -r ~/.t3           # the data as well (the backup keeps its snapshots): threads, settings, worktrees with unpushed work
 sudo rm -r /etc/t3code /etc/skylab/t3code-policy.json   # as the administrator
 ```
 

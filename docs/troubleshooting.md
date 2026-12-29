@@ -476,6 +476,8 @@ cat /sys/class/watchdog/watchdog0/state      # "active" = the watchdog is on
 - [ ] It restarts again and again: press **Esc** during boot (section 9), then **e** on the entry, and add
       `systemd.watchdog_sec=off` to the line that starts with `linux`. This turns the watchdog off for one boot.
 
+- [ ] It does not come back at all, or the disk is dead: [rebuild the machine](recovery.md#rebuilding-the-machine).
+
 `base_watchdog_sec` sets the time (30 to 600 seconds), and `0` turns the watchdog off. Without Ansible:
 
 ```sh

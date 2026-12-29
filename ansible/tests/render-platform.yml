@@ -1,5 +1,5 @@
 ---
-# Offline test of the roles base and agent_host: render templates on the controller, check the result
+# Offline test of the roles base, agent_host, t3code and backup: render templates on the controller, check the result
 # and check that bad settings are refused. No target host is touched.
 #
 #   ansible-playbook -i localhost, -c local tests/render-platform.yml
@@ -63,6 +63,27 @@
       - { name: T3 Code without a checksum, tasks: t3code/tasks/validate.yml, vars: { t3code_checksums: { x64: "" } } }
       - { name: T3 Code on a system port, tasks: t3code/tasks/validate.yml, vars: { t3code_port: 443 } }
       - { name: limit without a unit, tasks: agent_host/tasks/validate.yml, vars: { agent_host_memory_max: 75 } }
+      - name: backup without encryption on the way
+        tasks: backup/tasks/validate.yml
+        vars: { backup_repository: "rest:http://backup.example.com:8000/skylab/" }
+      - name: login in the backup's address
+        tasks: backup/tasks/validate.yml
+        vars: { backup_repository: "rest:https://skylab:secret-must-not-be-shown@backup.example.com:8000/skylab/" }
+      - { name: backup to a directory, tasks: backup/tasks/validate.yml, vars: { backup_repository: /srv/backup } }
+      - { name: backup without a password, tasks: backup/tasks/validate.yml, vars: { backup_password: "" } }
+      - { name: backup without a login, tasks: backup/tasks/validate.yml, vars: { backup_http_password: "" } }
+      - name: one password for both
+        tasks: backup/tasks/validate.yml
+        vars: { backup_password: twice-the-same-password, backup_http_password: twice-the-same-password }
+      - { name: CA as a path, tasks: backup/tasks/validate.yml, vars: { backup_ca_certificate: /etc/ssl/ca.crt } }
+      - { name: nothing to save, tasks: backup/tasks/validate.yml, vars: { backup_agent_paths: [], backup_gaming_paths: [] } }
+      - { name: absolute path in the home, tasks: backup/tasks/validate.yml, vars: { backup_agent_paths: [/etc] } }
+      - { name: path out of the home, tasks: backup/tasks/validate.yml, vars: { backup_agent_paths: [src/../../other] } }
+      - { name: relative gaming path, tasks: backup/tasks/validate.yml, vars: { backup_gaming_paths: [.config] } }
+      - { name: database name that breaks the unit, tasks: backup/tasks/validate.yml, vars: { backup_agent_databases: ['%h.sqlite'] } }
+      - { name: backup of a home without a user, tasks: backup/tasks/validate.yml, vars: { backup_agent_user: "" } }
+      - { name: time without quotes, tasks: backup/tasks/validate.yml, vars: { backup_time: 270 } }
+      - { name: never warn, tasks: backup/tasks/validate.yml, vars: { backup_warn_days: 0 } }
       - name: user ID of another account
         tasks: agent_host/tasks/validate-account.yml
         vars: { agent_host_uid: 1000 }
@@ -78,6 +99,8 @@
         - agent_host/defaults/main.yml
         - agent_host/vars/main.yml
         - t3code/defaults/main.yml
+        - backup/defaults/main.yml
+        - backup/vars/main.yml
 
     - name: Load the settings for every host
       ansible.builtin.include_vars:
@@ -96,6 +119,31 @@
           agent: [x, "1100"]
         agent_host_authorized_keys: [ssh-ed25519 AAAAexample laptop]
 
+    - name: Load the backup's paths of both groups
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../inventory/group_vars/{{ item }}.yml"
+        name: "group_{{ item }}"
+      loop: [agent_hosts, moonlight_clients]
+
+    - name: Accept a host without a backup
+      ansible.builtin.include_tasks: "{{ roles_dir }}/backup/tasks/validate.yml"
+
+    - name: Set a backup
+      ansible.builtin.set_fact:
+        backup_repository: rest:https://backup.example.com:8000/skylab/
+        backup_http_user: skylab
+        backup_http_password: http-password-must-not-be-shown
+        backup_password: password-must-not-be-shown
+        backup_ca_certificate: |
+          -----BEGIN CERTIFICATE-----
+          MIIexample
+          -----END CERTIFICATE-----
+        backup_agent_user: "{{ group_agent_hosts.backup_agent_user }}"
+        backup_agent_paths: "{{ group_agent_hosts.backup_agent_paths }}"
+        backup_agent_excludes: "{{ group_agent_hosts.backup_agent_excludes }}"
+        backup_agent_databases: "{{ group_agent_hosts.backup_agent_databases }}"
+        backup_gaming_paths: "{{ group_moonlight_clients.backup_gaming_paths }}"
+
     - name: Accept the default settings
       ansible.builtin.include_tasks: "{{ roles_dir }}/{{ item }}"
       loop:
@@ -105,6 +153,7 @@
         - agent_host/tasks/validate.yml
         - agent_host/tasks/validate-account.yml
         - t3code/tasks/validate.yml
+        - backup/tasks/validate.yml
 
     - name: Refuse bad settings
       ansible.builtin.include_tasks: platform-refuse.yml
@@ -237,3 +286,48 @@
         quiet: true
       vars:
         agent_account: "{{ (agent_tasks | selectattr('name', 'equalto', 'Create the agent user') | first)['ansible.builtin.user'] }}"
+
+    - name: Render the backup
+      ansible.builtin.set_fact:
+        backup_files: "{{ backup_files | default({}) | combine({item: lookup('ansible.builtin.template', roles_dir ~ '/backup/templates/' ~ item ~ '.j2')}) }}"
+      loop:
+        - environment
+        - paths
+        - excludes
+        - skylab-backup.service
+        - skylab-backup.timer
+        - skylab-backup-databases.service
+        - warn-days
+
+    - name: Check the backup
+      ansible.builtin.assert:
+        that:
+          # No secret outside the two password files, which only root reads.
+          - "'must-not-be-shown' not in backup_files | string"
+          - "'User=skylab-backup\n' in service"
+          - "'CapabilityBoundingSet=CAP_DAC_READ_SEARCH\n' in service"
+          - "'ExecStart=/usr/local/lib/skylab/backup-run databases\n' in service"
+          - "'User=agent\n' in databases"
+          - "'PrivateNetwork=yes' in databases"
+          # The last of three tries ends before 07:00, when the server's maintenance starts.
+          - "'TimeoutStartSec=30min\n' in service and 'RestartSec=15min\n' in service and 'StartLimitBurst=3\n' in service"
+          - "'TimeoutStartSec=5min\n' in databases"
+          - "'\nOnCalendar=*-*-* 04:30\n' in backup_files['skylab-backup.timer']"
+          - "'Persistent=true' in backup_files['skylab-backup.timer']"
+          - "'RESTIC_CACERT=/etc/skylab/backup/ca.crt' in backup_files.environment"
+          - backup_files['warn-days'] | string | trim == '3'
+          - "'/home/moonlight/.config/Moonlight Game Streaming Project' in paths"
+          - "'/home/agent/src' in paths"
+          - "'/var/lib/skylab-backup-databases' in paths"
+          - "'/home/agent/.t3/userdata/secrets' in excludes"
+          - "'/home/agent/.t3/userdata/*.sqlite' in excludes"
+          - "'/home/agent/.t3/userdata/*.sqlite-wal' in excludes"
+          # Only paths chosen one by one: never a whole home, or a directory that also holds a sign-in.
+          - paths | intersect(['/home/agent', '/home/agent/.claude', '/home/agent/.codex', '/home/agent/.config', '/home/agent/.t3']) | length == 0
+          - paths | select('search', '(auth[.]json|credentials|/gh$|[.]ssh|[.]claude[.]json)') | list | length == 0
+        quiet: true
+      vars:
+        service: "{{ backup_files['skylab-backup.service'] }}"
+        databases: "{{ backup_files['skylab-backup-databases.service'] }}"
+        paths: "{{ backup_files.paths.splitlines() }}"
+        excludes: "{{ backup_files.excludes.splitlines() }}"

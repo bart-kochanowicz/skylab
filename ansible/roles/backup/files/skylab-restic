@@ -1,0 +1,21 @@
+#!/bin/bash
+# Managed by Ansible (Skylab). restic with the settings and passwords of the backup, for the administrator:
+#
+#   sudo skylab-restic snapshots
+#   sudo skylab-restic restore latest --target /var/tmp/restore
+#
+# Restore into a new directory, never over the running system (docs/recovery.md).
+set -euo pipefail
+
+config=/etc/skylab/backup
+if [[ $EUID -ne 0 ]]; then
+    echo "Run it with sudo: the passwords belong to root." >&2
+    exit 1
+fi
+set -a
+# shellcheck source=/dev/null
+. "$config/environment"
+set +a
+RESTIC_REST_PASSWORD="$(<"$config/http-password")"
+export RESTIC_REST_PASSWORD RESTIC_PASSWORD_FILE="$config/password"
+exec restic "$@"

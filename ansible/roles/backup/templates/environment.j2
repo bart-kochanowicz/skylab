@@ -1,0 +1,6 @@
+# Managed by Ansible (Skylab). Read by the job and by skylab-restic; the passwords are in files of their own.
+RESTIC_REPOSITORY={{ backup_repository }}
+RESTIC_REST_USERNAME={{ backup_http_user }}
+{% if backup_ca_certificate != '' %}
+RESTIC_CACERT={{ backup_config_dir }}/ca.crt
+{% endif %}
