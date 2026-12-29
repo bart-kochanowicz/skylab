@@ -1,0 +1,34 @@
+---
+# Turned off, or never on. Only what an earlier run of this role installed.
+- name: Look for the exporter of an earlier run
+  ansible.builtin.stat:
+    path: "{{ metrics_dropin }}"
+  register: metrics_dropin_file
+
+- name: Remove the metrics of an earlier run
+  when: metrics_dropin_file.stat.exists
+  block:
+    - name: Stop the metrics
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: false
+        state: stopped
+      loop: [skylab-metrics.service, prometheus-node-exporter.service]
+      when: not ansible_check_mode
+
+    # Before the drop-in: without it the exporter would answer everybody.
+    - name: Remove the exporter
+      ansible.builtin.apt:
+        name: prometheus-node-exporter
+        state: absent
+        purge: true
+
+    - name: Remove the files
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "{{ metrics_lib_dir }}/skylab-metrics"
+        - /etc/systemd/system/skylab-metrics.service
+        - "{{ metrics_dropin | dirname }}"
+      notify: Reload systemd for the metrics

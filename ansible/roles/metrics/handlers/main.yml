@@ -1,0 +1,16 @@
+---
+- name: Reload systemd for the metrics
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Restart the metrics
+  ansible.builtin.systemd_service:
+    name: skylab-metrics.service
+    state: restarted
+  when: not ansible_check_mode
+
+- name: Restart the exporter
+  ansible.builtin.systemd_service:
+    name: prometheus-node-exporter.service
+    state: restarted
+  when: not ansible_check_mode

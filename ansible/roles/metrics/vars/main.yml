@@ -1,0 +1,4 @@
+---
+metrics_lib_dir: /usr/local/lib/skylab
+metrics_dropin: /etc/systemd/system/prometheus-node-exporter.service.d/50-skylab.conf
+metrics_all_units: "{{ (metrics_units + metrics_gaming_units + metrics_agent_units) | unique }}"

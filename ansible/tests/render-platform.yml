@@ -1,6 +1,6 @@
 ---
-# Offline test of the roles base, agent_host, t3code and backup: render templates on the controller, check the result
-# and check that bad settings are refused. No target host is touched.
+# Offline test of the roles base, agent_host, t3code, backup and metrics: render templates on the controller, check
+# the result and check that bad settings are refused. No target host is touched.
 #
 #   ansible-playbook -i localhost, -c local tests/render-platform.yml
 - name: Render platform templates locally
@@ -87,6 +87,14 @@
       - { name: CPU weight of nothing, tasks: agent_host/tasks/validate.yml, vars: { agent_host_cpu_weight: 0 } }
       - { name: CPU weight above the maximum, tasks: agent_host/tasks/validate.yml, vars: { agent_host_cpu_weight: 10001 } }
       - { name: CPU weight as another word, tasks: agent_host/tasks/validate.yml, vars: { agent_host_cpu_weight: low } }
+      - { name: a network may ask for metrics, tasks: metrics/tasks/validate.yml, vars: { metrics_scrapers: [192.0.2.0/24] } }
+      - { name: everybody may ask for metrics, tasks: metrics/tasks/validate.yml, vars: { metrics_scrapers: [0.0.0.0] } }
+      - { name: a name may ask for metrics, tasks: metrics/tasks/validate.yml, vars: { metrics_scrapers: [any] } }
+      - { name: one address as text, tasks: metrics/tasks/validate.yml, vars: { metrics_scrapers: 192.0.2.40 } }
+      - { name: metrics on a system port, tasks: metrics/tasks/validate.yml, vars: { metrics_port: 80 } }
+      - { name: pattern of units, tasks: metrics/tasks/validate.yml, vars: { metrics_units: [".*"] } }
+      - { name: unit without its type, tasks: metrics/tasks/validate.yml, vars: { metrics_agent_units: [t3code] } }
+      - { name: option as a service, tasks: metrics/tasks/validate.yml, vars: { metrics_user_services: ["--x y.service"] } }
       - name: user ID of another account
         tasks: agent_host/tasks/validate-account.yml
         vars: { agent_host_uid: 1000 }
@@ -104,6 +112,8 @@
         - t3code/defaults/main.yml
         - backup/defaults/main.yml
         - backup/vars/main.yml
+        - metrics/defaults/main.yml
+        - metrics/vars/main.yml
 
     - name: Load the settings for every host
       ansible.builtin.include_vars:
@@ -122,7 +132,7 @@
           agent: [x, "1100"]
         agent_host_authorized_keys: [ssh-ed25519 AAAAexample laptop]
 
-    - name: Load the backup's paths of both groups
+    - name: Load the paths and units of both groups
       ansible.builtin.include_vars:
         file: "{{ playbook_dir }}/../inventory/group_vars/{{ item }}.yml"
         name: "group_{{ item }}"
@@ -130,6 +140,16 @@
 
     - name: Accept a host without a backup
       ansible.builtin.include_tasks: "{{ roles_dir }}/backup/tasks/validate.yml"
+
+    - name: Accept a host without metrics
+      ansible.builtin.include_tasks: "{{ roles_dir }}/metrics/tasks/validate.yml"
+
+    - name: Set who may ask for metrics
+      ansible.builtin.set_fact:
+        metrics_scrapers: [192.0.2.40, "2001:db8::40"]
+        metrics_gaming_units: "{{ group_moonlight_clients.metrics_gaming_units }}"
+        metrics_agent_units: "{{ group_agent_hosts.metrics_agent_units }}"
+        metrics_user_services: "{{ group_agent_hosts.metrics_user_services }}"
 
     - name: Set a backup
       ansible.builtin.set_fact:
@@ -157,6 +177,7 @@
         - agent_host/tasks/validate-account.yml
         - t3code/tasks/validate.yml
         - backup/tasks/validate.yml
+        - metrics/tasks/validate.yml
 
     - name: Accept a CPU weight as a number
       ansible.builtin.include_tasks: "{{ roles_dir }}/agent_host/tasks/validate.yml"
@@ -345,3 +366,22 @@
         databases: "{{ backup_files['skylab-backup-databases.service'] }}"
         paths: "{{ backup_files.paths.splitlines() }}"
         excludes: "{{ backup_files.excludes.splitlines() }}"
+
+    - name: Check the metrics
+      ansible.builtin.assert:
+        that:
+          # Closed to everybody but the machine itself and the two addresses.
+          - "exporter.count('IPAddressDeny=any\n') == 1"
+          - exporter | regex_findall('IPAddressAllow=(.*)') == ['localhost', '192.0.2.40', '2001:db8::40']
+          # Debian's command is replaced, and only named collectors run.
+          - "'ExecStart=\nExecStart=/usr/bin/prometheus-node-exporter ' in exporter"
+          - "' --collector.disable-defaults ' in exporter"
+          - exporter is not search('collector[.](diskstats|nvme|dmi|arp)')
+          - "'|moonlightos-session[.]target|' in exporter and '|skylab-agent-egress[.]service)$$ ' in exporter"
+          - "'/skylab-metrics t3code.service\n' in metrics_service"
+          - "'User=prometheus\n' in metrics_service"
+          - "'PrivateNetwork=yes\n' in metrics_service"
+        quiet: true
+      vars:
+        exporter: "{{ lookup('ansible.builtin.template', roles_dir ~ '/metrics/templates/exporter.conf.j2') }}"
+        metrics_service: "{{ lookup('ansible.builtin.template', roles_dir ~ '/metrics/templates/skylab-metrics.service.j2') }}"

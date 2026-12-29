@@ -1,0 +1,113 @@
+#!/usr/bin/python3
+"""Writes metrics that Debian's node exporter does not have into a file that it reads (docs/monitoring.md).
+
+    skylab-metrics [SERVICE ...]     services of a user's own systemd
+
+Numbers and the names of slices and of the given services only: no names of users, processes, projects or files.
+"""
+
+import glob
+import os
+import sys
+import time
+
+INTERVAL = 30
+CGROUPS = "/sys/fs/cgroup"
+LAST_BACKUP = "/var/lib/skylab-backup/last-success"
+HELP = {
+    "skylab_slice_cpu_seconds_total": ("counter", "CPU time used in the slice."),
+    "skylab_slice_memory_working_set_bytes": ("gauge", "Memory of the slice without the file cache that is free to go."),
+    "skylab_slice_oom_kills_total": ("counter", "Processes the kernel stopped because of a memory limit or full memory."),
+    "skylab_slice_waiting_seconds_total": ("counter", "Time in which at least one process of the slice waited for the resource."),
+    "skylab_user_service_active": ("gauge", "1 while the service of a user's own systemd has a process."),
+    "skylab_backup_last_success_timestamp_seconds": ("gauge", "When the last backup succeeded."),
+}
+
+
+def fields(path):
+    """{first word: second word} of a file such as cpu.stat; empty when the slice has just gone."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return {words[0]: words[1] for words in map(str.split, handle) if len(words) == 2}
+    except OSError:
+        return {}
+
+
+def waited(path):
+    """Microseconds from the line `some avg10=... total=N` of a pressure file."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                if line.startswith("some "):
+                    return int(line.rsplit("total=", 1)[1])
+    except (OSError, IndexError, ValueError):
+        pass
+    return None
+
+
+def slices(root):
+    found = [f"{root}/system.slice", f"{root}/skylab.slice", *sorted(glob.glob(f"{root}/user.slice/user-*.slice"))]
+    return [path for path in found if os.path.isdir(path)]
+
+
+def collect(services, root=CGROUPS, last_backup=LAST_BACKUP):
+    """[(name, {label: value}, number)]"""
+    samples = []
+    for path in slices(root):
+        label = {"slice": os.path.basename(path)}
+        cpu = fields(f"{path}/cpu.stat").get("usage_usec")
+        if cpu is not None:
+            samples.append(("skylab_slice_cpu_seconds_total", label, int(cpu) / 1e6))
+        used = fields(f"{path}/memory.stat")
+        try:
+            with open(f"{path}/memory.current", encoding="utf-8") as handle:
+                samples.append(("skylab_slice_memory_working_set_bytes", label,
+                                max(0, int(handle.read()) - int(used.get("inactive_file", 0)))))
+        except OSError:
+            pass
+        kills = fields(f"{path}/memory.events").get("oom_kill")
+        if kills is not None:
+            samples.append(("skylab_slice_oom_kills_total", label, int(kills)))
+        for resource in ("cpu", "io", "memory"):
+            waiting = waited(f"{path}/{resource}.pressure")
+            if waiting is not None:
+                samples.append(("skylab_slice_waiting_seconds_total", {**label, "resource": resource}, waiting / 1e6))
+    for service in services:
+        # Beside the service managers' own slices, app-*.slice may hold it too.
+        found = glob.glob(f"{root}/user.slice/user-*.slice/user@*.service/**/{service}", recursive=True)
+        active = any(fields(f"{path}/cgroup.events").get("populated") == "1" for path in found)
+        samples.append(("skylab_user_service_active", {"service": service}, int(active)))
+    try:
+        samples.append(("skylab_backup_last_success_timestamp_seconds", {}, int(os.stat(last_backup).st_mtime)))
+    except OSError:
+        pass
+    return samples
+
+
+def render(samples):
+    lines = []
+    for name, (kind, text) in HELP.items():
+        own = [sample for sample in samples if sample[0] == name]
+        if own:
+            lines += [f"# HELP {name} {text}", f"# TYPE {name} {kind}"]
+        for _, labels, value in own:
+            inner = ",".join(f'{key}="{content}"' for key, content in labels.items())
+            lines.append(f"{name}{{{inner}}} {value}" if inner else f"{name} {value}")
+    return "\n".join(lines) + "\n"
+
+
+def write(directory, text):
+    """In one step, so the exporter never reads half a file."""
+    with open(f"{directory}/skylab.prom.new", "w", encoding="utf-8") as handle:
+        handle.write(text)
+    os.replace(f"{directory}/skylab.prom.new", f"{directory}/skylab.prom")
+
+
+def main():
+    while True:
+        write(os.environ["RUNTIME_DIRECTORY"], render(collect(sys.argv[1:])))
+        time.sleep(INTERVAL)
+
+
+if __name__ == "__main__":
+    main()

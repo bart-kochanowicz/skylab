@@ -1,0 +1,41 @@
+# Managed by Ansible (Skylab). docs/monitoring.md
+[Service]
+# Only the collectors named here, so a new version of the exporter does not start to tell more. Not diskstats and nvme:
+# they report serial numbers.
+ExecStart=
+ExecStart=/usr/bin/prometheus-node-exporter \
+    --web.listen-address=:{{ metrics_port }} --web.disable-exporter-metrics --collector.disable-defaults \
+    --collector.cpu --collector.cpufreq --collector.hwmon --collector.loadavg \
+    --collector.meminfo --collector.pressure --collector.stat --collector.time --collector.uname --collector.vmstat \
+    --collector.filesystem --collector.filesystem.mount-points-include=^/(boot(/efi)?)?$$ \
+    --collector.netdev --collector.netdev.device-include=^[ew].*$$ \
+    --collector.systemd --collector.systemd.enable-restarts-metrics \
+    --collector.systemd.unit-include=^({{ metrics_all_units | map('replace', '.', '[.]') | join('|') }})$$ \
+    --collector.textfile --collector.textfile.directory=/run/skylab-metrics
+
+# The kernel drops packets of everybody else, whatever other rules the machine has.
+IPAddressDeny=any
+IPAddressAllow=localhost
+{% for address in metrics_scrapers %}
+IPAddressAllow={{ address }}
+{% endfor %}
+
+MemoryMax=128M
+CapabilityBoundingSet=
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

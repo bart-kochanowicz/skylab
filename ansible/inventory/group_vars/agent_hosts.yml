@@ -47,3 +47,8 @@ backup_agent_databases:
   - .t3/userdata/*.sqlite
   - .codex/*.sqlite
   - .local/share/opencode/*.db
+
+# --- Metrics (platform phase S7) --------------------------------------------------------------
+# Units whose state is reported (docs/monitoring.md). Off until host_vars name who may ask.
+metrics_agent_units: [skylab-agent-egress.service]
+metrics_user_services: [t3code.service]

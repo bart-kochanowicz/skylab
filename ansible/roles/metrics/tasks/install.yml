@@ -1,0 +1,61 @@
+---
+- name: Create the directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ metrics_dropin | dirname }}"
+    - "{{ metrics_lib_dir }}"
+
+# Before the package: Debian starts the exporter when it installs it, open to everybody and with everything it knows.
+- name: Limit who may ask the exporter, and what it tells
+  ansible.builtin.template:
+    src: exporter.conf.j2
+    dest: "{{ metrics_dropin }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd for the metrics
+    - Restart the exporter
+
+# The recommended collectors would add timers and tools that nobody reads here.
+- name: Install the exporter
+  ansible.builtin.apt:
+    name: [prometheus-node-exporter, python3]
+    state: present
+    install_recommends: false
+
+- name: Install the program for the metrics that the exporter does not have
+  ansible.builtin.copy:
+    src: skylab-metrics
+    dest: "{{ metrics_lib_dir }}/skylab-metrics"
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart the metrics
+
+- name: Install its unit
+  ansible.builtin.template:
+    src: skylab-metrics.service.j2
+    dest: /etc/systemd/system/skylab-metrics.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd for the metrics
+    - Restart the metrics
+
+- name: Load the units
+  ansible.builtin.meta: flush_handlers
+
+- name: Start the metrics
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [skylab-metrics.service, prometheus-node-exporter.service]
+  when: not ansible_check_mode

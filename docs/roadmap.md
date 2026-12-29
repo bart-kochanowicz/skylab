@@ -3,7 +3,8 @@
 How the MoonlightOS console grows into Skylab, an always-on hub for game streaming, AI agents and
 remote development. S2 is built, and S3 and S4 are on the machine; their open checks are in the `tasks.md` of their
 changes. S5 is built (`prioritize-stream-over-agents`) and waits for runs with a stream. S6 is built
-(`add-backup`) and waits for its server. **S7 to S9 are planned, not built.** What exists today and how the
+(`add-backup`) and waits for its server, S7 (`export-machine-metrics`) for the homelab's questions. **S8 and S9 are
+planned, not built.** What exists today and how the
 parts fit together: [`architecture.md`](architecture.md). References D1 to D12 are decisions in the design of
 the OpenSpec change `evolve-moonlightos-into-skylab`.
 
@@ -173,20 +174,20 @@ Acceptance: the AC-SKY-* criteria of S6 are in
 
 | | |
 | --- | --- |
-| Objective | Know that Skylab is healthy, and why it was not |
+| Objective | Know that Skylab is healthy, and what it was doing before it was not |
 | Motivation | Nobody sits in front of an always-on machine |
-| Scope | A metrics exporter and a log agent; service state, memory pressure, disk, temperatures, usage per slice; gaming session state as a metric; an allow-list of journal identifiers |
+| Change | `export-machine-metrics`; how it works: [`monitoring.md`](monitoring.md) |
+| Scope | Metrics that the homelab asks for: disk, temperatures, memory, usage and waiting time for each slice, service and session state, the last backup |
+| Changed plan | No logs yet: they need a way into the homelab that only accepts, and a filter for private content. A change of their own when metrics could not explain a real problem |
 | Non-goals | Dashboards, alert rules and storage, which the homelab owns; prompts, terminal output, repository contents and agent logs |
-| Dependencies | S3; S2 for the session metric |
-| Homelab | A way in for metrics and logs. Its monitoring denies ingress by default and is inside the cluster, so it either scrapes the client (one firewall rule) or gets an authenticated endpoint; plus dashboards and alerts |
-| Risks | A leak of private content: an allow-list, not a deny-list. The endpoint is down: limited buffer, nothing depends on it |
-| Local validation | Render tests; the allow-list is asserted |
-| Rollback | Stop two services |
+| Dependencies | S3; S2 for the session's state |
+| Homelab | A scrape job and one firewall rule to this machine; dashboards and alerts |
+| Risks | A leak of private content: an allow-list, not a deny-list |
+| Local validation | Render tests; the role in a container: who gets an answer, and what is in it |
+| Rollback | Empty `metrics_scrapers` |
 
-| ID | Criterion |
-| --- | --- |
-| AC-SKY-MON-DOWN | With the monitoring unreachable for a day, gaming and agents work and the local buffer stays below its limit [HW] |
-| AC-SKY-MON-PRIVATE | A marker text in a prompt and in a terminal does not appear in the central logs [HW] |
+Acceptance: the AC-SKY-* criteria of S7 are in
+[`implementation-plan.md`](implementation-plan.md#platform-phase-s7-observability--local--hw).
 
 ## S8: Move to the development network
 

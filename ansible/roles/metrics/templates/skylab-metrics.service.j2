@@ -1,0 +1,37 @@
+# Managed by Ansible (Skylab). docs/monitoring.md
+[Unit]
+Description=Skylab: metrics of the slices, the users' services and the backup
+Documentation=https://github.com/bart-kochanowicz/skylab/blob/main/docs/monitoring.md
+
+[Service]
+ExecStart={{ metrics_lib_dir }}/skylab-metrics{{ ' ' if metrics_user_services else '' }}{{ metrics_user_services | join(' ') }}
+Restart=on-failure
+RestartSec=30
+User=prometheus
+RuntimeDirectory=skylab-metrics
+UMask=0022
+
+MemoryMax=64M
+CapabilityBoundingSet=
+IPAddressDeny=any
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target
