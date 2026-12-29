@@ -15,9 +15,7 @@ ExecStart={{ backup_lib_dir }}/backup-databases {{ backup_databases_dir }} {{ ba
 ExecStart=/bin/true
 {% endif %}
 TimeoutStartSec=5min
-Nice=19
-IOSchedulingClass=idle
-CPUWeight=idle
+Slice=skylab.slice
 PrivateNetwork=yes
 PrivateTmp=yes
 PrivateDevices=yes

@@ -187,6 +187,12 @@ def main():
     ok(len(snapshots()) == 1, "there is one snapshot")
     ok(run("/etc/update-motd.d/96-skylab-backup").stdout == "", "the login says nothing after a success")
     ok(".t3/userdata/statev2.sqlite" in log, "the log names the copied database", log)
+    run("systemctl", "start", "skylab.slice")
+    group = run("systemctl", "show", "-P", "ControlGroup", "skylab.slice").stdout.strip()
+    with open(f"/sys/fs/cgroup{group}/cpu.idle", encoding="utf-8") as handle:
+        idle = handle.read().strip()
+    ok(os.path.dirname(group) == os.path.dirname(run("systemctl", "show", "-P", "ControlGroup", "user.slice").stdout.strip()) and idle == "1",
+       "the jobs' slice is idle and stands beside the users'", f"{group} {idle}")
 
     # The restore.
     shutil.rmtree("/var/tmp/restore", ignore_errors=True)
@@ -285,7 +291,8 @@ def main():
     result = playbook({})
     ok(changed(result) > 0, "turning it off removes it")
     left = [path for path in ("/etc/skylab/backup", "/usr/local/sbin/skylab-restic", "/etc/update-motd.d/96-skylab-backup",
-                              "/etc/systemd/system/skylab-backup.timer", "/var/lib/skylab-backup-databases") if os.path.exists(path)]
+                              "/etc/systemd/system/skylab-backup.timer", "/etc/systemd/system/skylab.slice",
+                              "/var/lib/skylab-backup-databases") if os.path.exists(path)]
     ok(not left, "no credential, unit or copy is left", str(left))
     ok(run("systemctl", "is-active", "skylab-backup.timer", check=False).stdout != "active\n", "the timer is gone")
     ok(changed(playbook({})) == 0, "a second run without a repository changes nothing")
