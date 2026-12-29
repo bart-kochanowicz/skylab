@@ -32,9 +32,7 @@ LoadCredential=password:{{ backup_config_dir }}/password
 LoadCredential=http-password:{{ backup_config_dir }}/http-password
 
 # A stream and the agents come first.
-Nice=19
-IOSchedulingClass=idle
-CPUWeight=idle
+Slice=skylab.slice
 
 NoNewPrivileges=yes
 PrivateTmp=yes

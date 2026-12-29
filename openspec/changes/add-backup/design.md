@@ -95,8 +95,12 @@ empty history and report success. It fails with a message that names the command
 
 ### 7. When, and what happens on failure
 
-- Every day at 04:30 *(setting)*, after a night with the machine off at the next boot. At the lowest CPU and disk
-  priority, so a stream does not notice it. Not tied to the gaming session.
+- Every day at 04:30 *(setting)*, after a night with the machine off at the next boot. Not tied to
+  the gaming session.
+- Both jobs run in a slice of their own, `skylab.slice`, with `CPUWeight=idle`, so a stream and the agents come first. In
+  `system.slice` that setting would not help: the kernel compares a job only with its neighbours there. In a container
+  with one core that both wanted, such a job took half of it from a user's process, and 0.3 % from the slice of its own.
+  No disk priority: the kernel's scheduler for this SSD knows none.
 - Restic itself repeats failed requests for minutes. After a failed run systemd starts it again twice, a quarter of an
   hour apart. A wrong password or a missing repository is not tried again.
 - One run may take 35 minutes, so the last one ends before 07:00. On Sundays the server then closes for its check, which
@@ -125,6 +129,8 @@ links that agents have placed.
   homelab holds it for pruning.
 - [The server is full: one limit for all applications] → The job fails and the login says so. The first snapshot is
   expected to be below 1 GB. The size is part of the [HW] check.
+- [Agents keep every core busy for hours at night] → The backup hardly gets on, runs into its time limit, and counts as
+  failed; the login says so after three days. Agents mostly wait for their model, so this is not expected.
 - [An agent fills `~/src` with large files] → They are saved until pruned. There is no quota; the time and size are in
   the journal.
 - [Agents could hide work in an excluded directory, or damage their own database] → Older snapshots have the state

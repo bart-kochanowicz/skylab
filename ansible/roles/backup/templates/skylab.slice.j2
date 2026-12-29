@@ -1,0 +1,7 @@
+# Managed by Ansible (Skylab). docs/recovery.md
+[Unit]
+Description=Skylab: jobs in the background
+
+# Beside user.slice, where the stream and the agents run: in system.slice an idle job still gets its half of the CPU.
+[Slice]
+CPUWeight=idle

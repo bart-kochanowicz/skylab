@@ -297,6 +297,7 @@
         - skylab-backup.service
         - skylab-backup.timer
         - skylab-backup-databases.service
+        - skylab.slice
         - warn-days
 
     - name: Check the backup
@@ -309,6 +310,9 @@
           - "'ExecStart=/usr/local/lib/skylab/backup-run databases\n' in service"
           - "'User=agent\n' in databases"
           - "'PrivateNetwork=yes' in databases"
+          # A weight only counts inside its own slice, so the jobs need one beside user.slice.
+          - "'Slice=skylab.slice\n' in service and 'Slice=skylab.slice\n' in databases"
+          - "'CPUWeight=idle\n' in backup_files['skylab.slice']"
           # The last of three tries ends before 07:00, when the server's maintenance starts.
           - "'TimeoutStartSec=30min\n' in service and 'RestartSec=15min\n' in service and 'StartLimitBurst=3\n' in service"
           - "'TimeoutStartSec=5min\n' in databases"
