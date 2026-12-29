@@ -132,7 +132,7 @@ stateDiagram-v2
 - **Maintenance mode and pairing refuse a session.** Each unit of the target carries both conditions itself: systemd
   starts the units of a target even when a condition on the target fails.
 - **The playbook never starts one.** It restarts the console only while a session is active.
-- **To attach something new** (S5 does), give its unit `PartOf=` and `WantedBy=moonlightos-session.target`, and both
+- **To attach something new**, give its unit `PartOf=` and `WantedBy=moonlightos-session.target`, and both
   conditions. `ansible/tests/render-session.yml` lists the units it checks, and
   `ansible/tests/session-container/run.sh` runs the whole with a real systemd.
 
