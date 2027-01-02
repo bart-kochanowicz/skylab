@@ -24,8 +24,8 @@ step on the machine starts with a dry run and needs the owner's approval.
 
 ## 5. On the machine [HW]
 
-- [ ] 5.1 Put the addresses into the private inventory. Dry run with `--diff`, `--tags metrics`, then a full run. Verify that no other service restarted, and `changed=0 failed=0` on the last run (AC-ANSIBLE-IDEMPOTENT)
-- [ ] 5.2 Ask from the homelab and from the laptop. Verify that only the homelab gets an answer, and compare temperatures, disk space, T3 Code and the session with the machine
-- [ ] 5.3 Put a marker into a prompt, a terminal, a file name and a unit. Verify that it is not in the answer (AC-SKY-MON-PRIVATE)
+- [x] 5.1 Put the addresses into the private inventory. Dry run with `--diff`, `--tags metrics`, then a full run. Verify that no other service restarted, and `changed=0 failed=0` on the last run (AC-ANSIBLE-IDEMPOTENT). Done 2027-01-02: dry run `changed=5`, `--tags metrics` `ok=20 changed=8 failed=0`, full run `ok=208 changed=0 failed=0`; the other services kept their start time. 289 samples
+- [ ] 5.2 Ask from the homelab and from the laptop. Verify that only the homelab gets an answer, and compare temperatures, disk space, T3 Code and the session with the machine. Half done 2027-01-02: the machine itself gets an answer, the laptop and another server of the homelab get a timeout. Still to do: the answer for Prometheus, once its firewall rule is there
+- [ ] 5.3 Put a marker into a prompt, a terminal, a file name and a unit. Verify that it is not in the answer (AC-SKY-MON-PRIVATE). 2027-01-02: a marker in a file name, a process and a user's unit of the agent account is not in the answer. Still to do: a prompt
 - [ ] 5.4 Stop T3 Code until the alert arrives, and start it again (AC-SKY-MON-ALERT)
 - [ ] 5.5 Leave the server without access for a day. Verify AC-SKY-MON-DOWN
