@@ -102,12 +102,26 @@ As the agent user:
 | See paired devices, remove one | `t3 auth session list`, `t3 auth session revoke <id>` |
 | See the policy it uses | `t3 policy show` |
 
+### A server outside the service
+
+When the service is down for more than a few seconds and the desktop app is open, the app starts its own server over
+SSH. `t3code.service` then only waits for that one to end, and its log says `Another T3 Code server owns this T3 home`.
+So close the app before you stop the service.
+
+To see which one answers, take the `pid` from `~/.t3/userdata/server-runtime.json` and read `/proc/<pid>/cgroup`: it should
+end in `t3code.service`, not in `session-….scope`. If it does not, and no agent is working:
+
+```bash
+kill <pid> && sleep 1 && systemctl --user restart t3code
+```
+
 ## Updating
 
 **T3 Code** updates itself: the button in the desktop app, or `t3 update`. The playbook installs the first version only
 and leaves a newer one alone. Laptop and machine should have the same version.
 
-Save the data first. Going back is refused once a newer version has changed the database, and then only the copy helps.
+Close the desktop app, or it [starts its own server](#a-server-outside-the-service) in between. Save the data first. Going
+back is refused once a newer version has changed the database, and then only the copy helps.
 
 ```bash
 t3 --version                                        # remember it

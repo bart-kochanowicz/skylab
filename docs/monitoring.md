@@ -27,7 +27,7 @@ Every other address gets no answer, whatever the network's firewall says. An emp
 | Is memory short | `node_memory_MemAvailable_bytes`, `skylab_slice_oom_kills_total` |
 | Who uses CPU and memory | `skylab_slice_cpu_seconds_total`, `skylab_slice_memory_working_set_bytes` |
 | Does a stream wait for agents | `skylab_slice_waiting_seconds_total` of the kiosk user's slice, with `resource="cpu"` |
-| Does T3 Code run | `skylab_user_service_active` |
+| Does the service of T3 Code run (not: does it answer) | `skylab_user_service_active` |
 | Is a gaming session on | `node_systemd_unit_state{name="moonlightos-session.target",state="active"}` |
 | Did something fail | `node_systemd_units{state="failed"}`, and by name for the listed units |
 | Is the backup old | `skylab_backup_last_success_timestamp_seconds` |
