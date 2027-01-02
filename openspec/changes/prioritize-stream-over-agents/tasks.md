@@ -16,7 +16,7 @@ with a dry run and needs the owner's approval.
 
 ## 3. On the machine [HW]
 
-- [ ] 3.1 Dry run with `--diff`, `--tags agent_host`, then a full run. Verify that `cpu.idle` of the agent slice is 1, that T3 Code and the kiosk did not restart, and `changed=0 failed=0` on the last run (AC-ANSIBLE-IDEMPOTENT)
+- [x] 3.1 Dry run with `--diff`, `--tags agent_host`, then a full run. Verify that `cpu.idle` of the agent slice is 1, that T3 Code and the kiosk did not restart, and `changed=0 failed=0` on the last run (AC-ANSIBLE-IDEMPOTENT). Done 2027-01-02 in the same run as `add-always-on-mode` 6.1: `cpu.idle` of the agent slice went from 0 to 1, T3 Code kept its process, second run `changed=0 failed=0`. The kiosk ended because of the new mode of S2, not because of this change
 - [ ] 3.2 Stream 10 minutes at 4K60 without load, then 10 minutes with the load of AC-SKY-LOAD-STREAM. Record Moonlight's statistics of both. If the second fails, record what limits it (temperature, clock of the graphics chip) and propose a quota for the session
 - [ ] 3.3 Record how long the load takes with and without a stream (AC-SKY-LOAD-AGENT)
 - [ ] 3.4 During a stream, let a process of the agent user take all memory. Verify AC-SKY-LOAD-OOM
