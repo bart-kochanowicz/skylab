@@ -22,13 +22,13 @@ Groups 1 to 3 are one pull request. Every step on the machine starts with a dry 
 
 ## 4. Homelab
 
-- [ ] 4.1 (homelab#318, opened 2026-12-29) Open an issue there: repository, login, access from the machine's network, pruning, append-only mode, a copy of the server's CA certificate. No address in it. Verify that the work is done before group 5
+- [x] 4.1 (homelab#318, opened 2026-12-29) Open an issue there: repository, login, access from the machine's network, pruning, append-only mode, a copy of the server's CA certificate. No address in it. Verify that the work is done before group 5. Done 2027-01-02: server, login, firewall rule and weekly maintenance are live; the machine gets 401 without a login
 
 ## 5. On the machine [HW]
 
-- [ ] 5.1 Put the settings into the private inventory. Dry run with `--diff`, `--tags backup`, then a full run. Verify that no other service restarted, that no password is in the output, and `changed=0 failed=0` on the last run (AC-ANSIBLE-IDEMPOTENT)
-- [ ] 5.2 Create the repository, run the job by hand with T3 Code running, and again on the next day by the timer. Record time and size (AC-SKY-BACKUP). Verify that the agent user reaches neither the server nor the credentials
+- [x] 5.1 Put the settings into the private inventory. Dry run with `--diff`, `--tags backup`, then a full run. Verify that no other service restarted, that no password is in the output, and `changed=0 failed=0` on the last run (AC-ANSIBLE-IDEMPOTENT). Done 2027-01-02: dry run `changed=9`, `--tags backup` `ok=24 changed=11 failed=0`, full run `ok=218 changed=0 failed=0`; no password in any output, the other services kept their start time
+- [ ] 5.2 Create the repository, run the job by hand with T3 Code running, and again on the next day by the timer. Record time and size (AC-SKY-BACKUP). Verify that the agent user reaches neither the server nor the credentials. 2027-01-02: the run by hand took 3 seconds: 6145 files, 156 MiB, 20 MiB in the repository. The agent user gets no connection to the server and cannot read the passwords. `forget` on a test snapshot is refused with 403. Still to do: the run of the timer
 - [ ] 5.3 Run the job during a stream. Verify that the stream does not get worse
-- [ ] 5.4 Restore a thread, an unpushed branch and an uncommitted worktree on a clean Debian 13 virtual machine (AC-SKY-RESTORE). Record whether the thread can be continued
+- [ ] 5.4 Restore a thread, an unpushed branch and an uncommitted worktree on a clean Debian 13 virtual machine (AC-SKY-RESTORE). Record whether the thread can be continued. 2027-01-02, first part, on the machine itself in an empty directory: no differences but caches, all six databases pass their integrity check, both Git repositories are sound. Still to do: a clean virtual machine, and continuing a thread
 - [ ] 5.5 Block the server for one night. Verify the message in the log and that the next run succeeds
 - [ ] 5.6 Rebuild the machine, or a virtual one, from Debian's installer, the playbook and a restore, and record the time (AC-SKY-REBUILD)
