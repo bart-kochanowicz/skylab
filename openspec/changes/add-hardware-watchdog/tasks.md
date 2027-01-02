@@ -20,7 +20,7 @@ One pull request for groups 1 and 2. Every step on the client starts with a dry 
 
 - [x] 3.1 Dry run with `--diff`, then `--tags base`, then a full run. Verify that the watchdog is active with 120 seconds, that the kiosk, the console and T3 Code did not restart, and `changed=0 failed=0` on the last run (AC-ANSIBLE-IDEMPOTENT). Done 2026-12-28: dry run `changed=4`, `--tags base` `ok=28 changed=4 failed=0`, full run `ok=175 changed=0 failed=0`; state `active`, 120 seconds; the processes of the kiosk, the console and T3 Code kept their start times
 - [ ] 3.2 Set `base_watchdog_sec: 0` for one run with `--tags base`, then remove it again. Verify that both runs succeed, and that the watchdog is inactive after the first and active after the second, without a reboot
-- [ ] 3.3 Reboot normally. Verify that SSH, the console, T3 Code and the agents' network rules are back, that the watchdog is active, and that the login says nothing about an unplanned end
+- [x] 3.3 Reboot normally. Verify that SSH, the console, T3 Code and the agents' network rules are back, that the watchdog is active, and that the login says nothing about an unplanned end. Done 2027-01-02: all of them back within a minute, state `active`, 120 seconds, no message
 
 ## 4. With someone at home [HW]
 
@@ -31,3 +31,4 @@ One pull request for groups 1 and 2. Every step on the client starts with a dry 
 ## 5. Afterwards [HW]
 
 - [ ] 5.1 Two weeks after 4.1, read `last -x`. Verify that no healthy machine was reset. For every unplanned end, record the end of that journal and how long the machine was away
+      - Before 4.1, two freezes with the watchdog active, and it reset the machine in neither: 2026-12-29 02:34 (found 07:24) and 2026-12-30 12:59 (found 2027-01-02 13:57, power LED on). Both journals end in the middle of normal entries on an idle machine. Since 2027-01-02 14:07 a trial by hand runs with the kernel parameter `i915.enable_dc=0`; 4.1 to 4.3 wait for its end, about 2027-01-09
