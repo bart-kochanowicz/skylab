@@ -39,7 +39,7 @@ the client starts with a dry run and needs the owner's approval.
 
 ## 6. On the client [HW]
 
-- [ ] 6.1 Dry run with `--diff`, `--tags kiosk,power`, then a full run. Verify that the machine is in idle afterwards, that T3 Code did not restart, and `changed=0 failed=0` on the last run (AC-ANSIBLE-IDEMPOTENT)
+- [x] 6.1 Dry run with `--diff`, `--tags kiosk,power`, then a full run. Verify that the machine is in idle afterwards, that T3 Code did not restart, and `changed=0 failed=0` on the last run (AC-ANSIBLE-IDEMPOTENT). Done 2027-01-02: dry run of everything `changed=33`, only in `kiosk`, `power` and `agent_host`; full run `ok=221 changed=41 failed=0`, second run `ok=203 changed=0 failed=0`. The journal says "No gaming session: the screen is off", the output is off, and T3 Code kept its process. Once, while the old event unit was stopped, it logged an unknown option `--unless-reboot` and sent no event; the unit is gone now
 - [ ] 6.2 Reboot with the controller off. Verify that the receiver reports its "off" ID from the start, that no session starts, and that the TV and the PC stay off (AC-SKY-BOOT-QUIET). Repeat with the controller on: a session starts
 - [ ] 6.3 End and start a session five times. Verify that the TV shows the picture at 4K60 with sound each time after the output was off. If not, use a black picture in idle and record why
 - [ ] 6.4 Start a session with the TV in standby and the PC asleep for at least 30 minutes. Verify the chain, and that the time is no longer than after a wake from suspend: 19 s until the PC answers (HW-26) (AC-SKY-SESSION-START)
