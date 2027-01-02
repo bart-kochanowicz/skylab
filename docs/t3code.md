@@ -108,8 +108,14 @@ When the service is down for more than a few seconds and the desktop app is open
 SSH. `t3code.service` then only waits for that one to end, and its log says `Another T3 Code server owns this T3 home`.
 So close the app before you stop the service.
 
-To see which one answers, take the `pid` from `~/.t3/userdata/server-runtime.json` and read `/proc/<pid>/cgroup`: it should
-end in `t3code.service`, not in `session-….scope`. If it does not, and no agent is working:
+To see which one runs, look at the line with `t3 serve`. Its group should end in `t3code.service`, not in
+`session-….scope`:
+
+```bash
+ps -C t3 -o pid,cgroup:90,args
+```
+
+If it does not, and no agent is working, take the `pid` from that line:
 
 ```bash
 kill <pid> && sleep 1 && systemctl --user restart t3code
